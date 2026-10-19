@@ -75,7 +75,7 @@ export async function buildBillboardCardsHTML(billboards: Billboard[], options: 
       <img class="reference-background" src="${asset(includeLogo ? 'billboard-print-with-logo.svg' : 'billboard-print-without-logo.svg')}" alt="" />
       <header>${includeLogo ? `<img src="${asset('new-logo-laigt.svg')}" alt="${safe(text('الفارس الذهبي', 'Al Fares Al Dahabi'))}" />` : ''}<div class="report-title"><strong>${text('بطاقة موقع إعلاني', 'BILLBOARD PRESENTATION')}</strong><span>${text('الفارس الذهبي للدعاية والإعلان', 'Al Fares Al Dahabi Advertising')}</span></div></header>
       <div class="heading"><div><small>${text('اسم اللوحة / الكود', 'Board name / code')}</small><h1 dir="ltr">${safe(board.name || board.id)}</h1></div><span class="status">${safe(board.status || '—')}</span></div>
-      <div class="specs">${field(text('المقاس', 'Size'), board.size, true)}${field(text('نوع اللوحة', 'Type'), board.billboardType)}${field(text('عدد الأوجه', 'Faces'), board.facesCount)}${field(text('الفئة', 'Level'), board.level)}</div>
+      <div class="specs">${field(text('المقاس', 'Size'), board.size, true)}${field(text('نوع اللوحة', 'Type'), board.billboardType)}${field(text('عدد الأوجه', 'Faces'), board.facesCount)}${field('', `${text('الفئة', 'Level')} ${board.level || '—'}`)}</div>
       ${includeImages ? `<div class="photo">${imageUrl ? `<img src="${safe(imageUrl)}" alt="${safe(board.name)}"${photoStyle} /><span class="image-error" hidden>${text('تعذر تحميل صورة اللوحة', 'Board photo could not be loaded')}</span>` : `<span>${text('صورة اللوحة غير متوفرة', 'Board photo unavailable')}</span>`}</div>` : ''}
       <div class="location"><div><small>${text('الموقع', 'Location')}</small><h2>${safe(board.location || board.landmark || '—')}</h2><p>${safe([...new Set([board.city, board.municipality, board.area].filter(Boolean))].join(' · '))}</p>${board.landmark && board.landmark !== board.location ? `<p>${safe(board.landmark)}</p>` : ''}${board.status !== 'متاح' && board.expiryDate ? `<p>${text('تاريخ انتهاء الحجز:', 'Booking ends:')} ${safe(formatExpiryDate(board.expiryDate))}</p>` : ''}</div>
       ${qr ? `<a class="map" href="${safe(mapUrl)}" target="_blank" rel="noopener noreferrer"><img src="${qr}" alt="QR"/><span>${text('امسح أو اضغط لفتح الموقع', 'Scan or click for location')}</span></a>` : `<span class="no-map">${text('الموقع الجغرافي غير متوفر', 'Map location unavailable')}</span>`}</div>
@@ -94,7 +94,7 @@ export async function buildBillboardCardsHTML(billboards: Billboard[], options: 
     /* Exact original artwork and field positions from the supplied reference PDF. */
     .reference-template{width:210mm;height:297mm;min-height:0;padding:0;border:0;display:block;position:relative;container-type:inline-size;overflow:hidden}
     .reference-background{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
-    .reference-template header,.reference-template footer,.reference-template:after,.reference-template .heading small,.reference-template .status,.reference-template .spec small,.reference-template .spec:nth-child(n+4),.reference-template .map span,.reference-template .location small{display:none}
+    .reference-template header,.reference-template footer,.reference-template:after,.reference-template .heading small,.reference-template .status,.reference-template .spec small,.reference-template .spec:nth-child(n+5),.reference-template .map span,.reference-template .location small{display:none}
     .reference-template .heading{position:absolute;left:7.4%;top:18.5%;width:15.9%;height:3.4%;min-height:0;display:flex;justify-content:center;align-items:center}
     .reference-template .heading h1{font:500 2.65cqw Doran,Arial,sans-serif;letter-spacing:0;white-space:nowrap}
     .reference-template .specs{position:static;padding:0;background:none;border:0;display:block;color:#111}
@@ -104,6 +104,8 @@ export async function buildBillboardCardsHTML(billboards: Billboard[], options: 
     .reference-template .spec:nth-child(3){left:56.3%;top:20.6%;width:14.8%}
     .reference-template .spec:nth-child(3) strong{font-size:1.7cqw;font-weight:400}
     .reference-template .spec:nth-child(2){display:none}
+.reference-template .spec:nth-child(4){left:7.5%;top:23.8%;width:38.8%;min-height:8.9cqw;display:flex;align-items:center;justify-content:center;border:.14cqw solid #141414;border-radius:3cqw 0 3cqw 3cqw;padding:1cqw 1.5cqw;box-sizing:border-box}
+.reference-template .spec:nth-child(4) strong{font:400 2.8cqw Doran,Arial,sans-serif}
     .reference-template .photo{position:absolute;left:6%;top:31.3%;width:88%;height:${pricing.includePricing ? '37%' : '44%'};min-height:0;aspect-ratio:auto;background:transparent;border:0;padding:.3cqw;display:flex;align-items:center;justify-content:center;overflow:hidden}
     /* Outline follows the visible photo rather than the empty contain-fit margins. */
     .reference-template .photo img{display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;object-fit:contain;object-position:center;border-radius:0;filter:drop-shadow(.1cqw 0 0 #343434) drop-shadow(-.1cqw 0 0 #343434) drop-shadow(0 .1cqw 0 #343434) drop-shadow(0 -.1cqw 0 #343434)}

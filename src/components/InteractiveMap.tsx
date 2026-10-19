@@ -14,7 +14,7 @@ import NavigationMode from "./map/NavigationMode"
 import LiveTrackingMode from "./map/LiveTrackingMode"
 import MapLayerSelector from "./map/MapLayerSelector"
 import LeafletMapComponent from "./map/LeafletMap"
-import { parseExpiryDate, getDaysRemaining, getStatusFromExpiry } from "@/utils/dateUtils"
+import { parseExpiryDate } from "@/utils/dateUtils"
 
 import { getSizeColor } from "@/hooks/useMapMarkers"
 import { useProgressiveMarkers } from "@/hooks/useProgressiveMarkers"
@@ -273,17 +273,18 @@ export default function InteractiveMap({ billboards, availability, strictAvailab
   const googleMapRef = useRef<any>(null)
   const leafletMapRef = useRef<HTMLDivElement>(null)
   
-  const [mapProvider, setMapProvider] = useState<MapProvider>('openstreetmap')
-  const [mapLoaded, setMapLoaded] = useState(false)
+  // مزوّد الخريطة ثابت على OpenStreetMap بعد إزالة زر التبديل
+  const [mapProvider] = useState<MapProvider>('openstreetmap')
+  const [, setMapLoaded] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [mapStyle, setMapStyle] = useState<string>('google-hybrid')
   const [activeLayer, setActiveLayer] = useState<string>('google-hybrid')
   const [isDrawingMode, setIsDrawingMode] = useState(false)
   const [drawingPoints, setDrawingPoints] = useState<MapPosition[]>([])
   const [notification, setNotification] = useState<{ show: boolean; message: string; type: 'select' | 'deselect' }>({ show: false, message: '', type: 'select' })
-  const [mapKey, setMapKey] = useState(0)
-  const [isTransitioning, setIsTransitioning] = useState(false)
-  const [loadProgress, setLoadProgress] = useState(0)
+  const [mapKey] = useState(0)
+  const [isTransitioning] = useState(false)
+  const [loadProgress] = useState(0)
   const [targetLocation, setTargetLocation] = useState<{ lat: number; lng: number; zoom?: number; boundary?: { north: number; south: number; east: number; west: number }; placeName?: string } | null>(null)
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -351,40 +352,6 @@ export default function InteractiveMap({ billboards, availability, strictAvailab
     setTargetLocation(null)
   }, [])
 
-  // Toggle provider with smooth transition and progress bar
-  const toggleProvider = useCallback(() => {
-    setIsTransitioning(true)
-    setShowMap(false)
-    setMapLoaded(false)
-    setLoadProgress(0)
-    
-    // Animate progress bar during transition
-    const progressInterval = setInterval(() => {
-      setLoadProgress(prev => {
-        if (prev >= 90) {
-          clearInterval(progressInterval)
-          return prev
-        }
-        return prev + Math.random() * 15
-      })
-    }, 100)
-    
-    // Wait for fade out, then switch provider and force remount
-    setTimeout(() => {
-      setMapProvider(prev => prev === 'google' ? 'openstreetmap' : 'google')
-      setMapKey(prev => prev + 1)
-      
-      // Complete progress after switch
-      setTimeout(() => {
-        clearInterval(progressInterval)
-        setLoadProgress(100)
-        setTimeout(() => {
-          setIsTransitioning(false)
-          setLoadProgress(0)
-        }, 300)
-      }, 200)
-    }, 400)
-  }, [])
 
   // Drawing handlers
   const handleDrawingPointAdd = useCallback((point: MapPosition) => {

@@ -7,11 +7,6 @@ interface ProgressiveMarkersOptions {
   prioritizeViewport?: boolean
 }
 
-interface MarkerBatch {
-  billboards: Billboard[]
-  loaded: boolean
-}
-
 /**
  * Hook for progressive marker loading to improve map performance
  * Loads markers in batches with optional viewport prioritization

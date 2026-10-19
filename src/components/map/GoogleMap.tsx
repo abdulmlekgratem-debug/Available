@@ -76,7 +76,6 @@ const GoogleMapComponent = forwardRef<GoogleMapRef, GoogleMapProps>(({
   billboards,
   selectedBillboards,
   onToggleSelection,
-  onSelectMultiple,
   onImageView,
   mapStyle,
   isDrawingMode,
@@ -88,7 +87,6 @@ const GoogleMapComponent = forwardRef<GoogleMapRef, GoogleMapProps>(({
   onTargetLocationReached,
   userLocation,
   navigationRoute,
-  navigationCurrentIndex,
   liveTrackingLocation,
   followLiveTracking = true,
   recordedRoute,
@@ -474,7 +472,7 @@ const GoogleMapComponent = forwardRef<GoogleMapRef, GoogleMapProps>(({
             })
           },
         },
-        onClusterClick: (event: any, cluster: any, map: any) => {
+        onClusterClick: (_event: any, cluster: any, map: any) => {
           // Smooth zoom into cluster
           const bounds = cluster.bounds
           map.fitBounds(bounds, { padding: 80 })

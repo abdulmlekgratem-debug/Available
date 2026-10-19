@@ -186,9 +186,8 @@ export default function BillboardCard({
 
       {/* Streamlined Card Body */}
       <div className="catalog-card-body">
-        <div className="catalog-card-title-row">
-          <h3 title={location}>{location}</h3>
-          {level && (
+        {level && (
+          <div className="catalog-level-row">
             <button
               type="button"
               className="catalog-level"
@@ -199,8 +198,9 @@ export default function BillboardCard({
               <Award size={13} aria-hidden="true" />
               <span>{t('card.level', { level })}</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
+        <h3 title={location}>{location}</h3>
 
         <div className="catalog-location" aria-label={ar ? 'المنطقة والبلدية والمدينة' : 'Area, municipality and city'}>
           {[

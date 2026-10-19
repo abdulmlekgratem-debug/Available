@@ -2,8 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, MapPin, Map, Check, Pause, Play } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { handleImageFallback } from '@/utils/imageFallback'
-import ThemeToggle from './ThemeToggle'
-import LanguageToggle from './LanguageToggle'
 import { loadCitySlides } from '../services/mediaService'
 import { WHATSAPP_BASE_URL } from '@/constants/contact'
 import { Billboard } from '@/types'
@@ -24,7 +22,7 @@ const fallbackSlides = [
   { src: '/city/zliten.jpg', name: 'زليتن' },
 ]
 
-export default function HeroSlider({ totalBillboards, billboards = [], theme, toggleTheme, onScrollToBillboards, onShowMap, onSelectCity }: HeroSliderProps) {
+export default function HeroSlider({ totalBillboards, billboards = [], onScrollToBillboards, onShowMap, onSelectCity }: HeroSliderProps) {
   const { t, i18n } = useTranslation()
   const ar = i18n.language.startsWith('ar')
   const [slides, setSlides] = useState(fallbackSlides)

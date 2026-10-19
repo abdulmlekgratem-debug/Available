@@ -243,7 +243,7 @@ export default function NavigationMode({
             const segmentDistance = result.distance / navigationPoints.length / 1000
             const segmentDuration = result.duration / navigationPoints.length
             
-            setNavigationPoints(prev => prev.map((point, index) => ({
+            setNavigationPoints(prev => prev.map((point) => ({
               ...point,
               distance: segmentDistance,
               duration: formatDuration(segmentDuration),

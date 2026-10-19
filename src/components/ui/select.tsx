@@ -199,7 +199,7 @@ const SelectContent = ({ children, className }: { children: React.ReactNode; cla
 }
 
 // Item
-const SelectItem = ({ value, children, className }: { value: string; children: React.ReactNode; className?: string }) => {
+const SelectItem = ({ value, children }: { value: string; children: React.ReactNode; className?: string }) => {
   const { onValueChange, setIsOpen, setSearchTerm, value: selectedValue } = useSelectContext()
   const isSelected = value === selectedValue
   const [hovered, setHovered] = React.useState(false)

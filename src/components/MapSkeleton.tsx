@@ -7,7 +7,7 @@ interface MapSkeletonProps {
   providerName?: string
 }
 
-export default function MapSkeleton({ onSwitchProvider, showSwitchButton = false, providerName = 'OpenStreetMap' }: MapSkeletonProps) {
+export default function MapSkeleton({ onSwitchProvider, providerName = 'OpenStreetMap' }: MapSkeletonProps) {
   const [loadingTime, setLoadingTime] = useState(0)
   const [showFallback, setShowFallback] = useState(false)
   const mountedRef = useRef(true)

@@ -65,12 +65,6 @@ const formatDistance = (meters: number): string => {
   return `${(meters / 1000).toFixed(1)} كم`
 }
 
-// Format speed
-const formatSpeed = (mps: number): string => {
-  const kmh = mps * 3.6
-  return `${Math.round(kmh)}`
-}
-
 export default function LiveTrackingMode({
   isActive,
   onClose,
@@ -79,7 +73,6 @@ export default function LiveTrackingMode({
   onZoomToLocation,
   onPanToLocation,
   onFollowChange,
-  onRequestLocation,
   onRouteUpdate,
   onVisitedBillboardsUpdate,
   onBillboardSelect
@@ -276,17 +269,19 @@ export default function LiveTrackingMode({
     // المستخدم حر في التحكم بالزوم - الخريطة فقط تتمركز على موقعه (pan)
     // هذا يحترم زوم المستخدم ولا يرتد عند محاولة التكبير/التصغير
     
+    const closest = closestBillboard as NearbyBillboard | null
+
     // Auto open card when approaching a billboard (within 100m)
-    if (autoOpenCards && closestBillboard && closestBillboard.distance <= 100) {
-      if (lastAutoOpenedRef.current !== closestBillboard.billboard.id) {
+    if (autoOpenCards && closest && closest.distance <= 100) {
+      if (lastAutoOpenedRef.current !== closest.billboard.id) {
         // إغلاق النافذة السابقة أولاً
         if (lastAutoOpenedRef.current) {
           const closeEvent = new CustomEvent('closeBillboardInfoWindow')
           document.dispatchEvent(closeEvent)
         }
-        lastAutoOpenedRef.current = closestBillboard.billboard.id
+        lastAutoOpenedRef.current = closest.billboard.id
         // فتح الكرت عبر الحدث
-        const event = new CustomEvent('openBillboardInfoWindow', { detail: closestBillboard.billboard.id })
+        const event = new CustomEvent('openBillboardInfoWindow', { detail: closest.billboard.id })
         document.dispatchEvent(event)
       }
     } else if (lastAutoOpenedRef.current) {

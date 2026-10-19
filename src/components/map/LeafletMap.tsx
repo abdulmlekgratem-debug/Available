@@ -40,7 +40,6 @@ function LeafletMapComponent({
   billboards,
   selectedBillboards,
   onToggleSelection,
-  onSelectMultiple,
   onImageView,
   mapStyle,
   isDrawingMode,

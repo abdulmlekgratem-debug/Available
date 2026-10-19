@@ -329,7 +329,8 @@ export default function App() {
               <th style="width: 5%;">المقاس</th>
               <th style="width: 4%;">الأوجه</th>
               <th style="width: 5%;">النوع</th>
-              ${pricing?.includePricing ? `<th style="width: 4%;">الفئة</th><th style="width: 7%;">السعر</th><th style="width: 7%;">بعد الخصم</th>` : `<th style="width: 5%;">الحالة</th>`}
+              <th style="width: 4%;">الفئة</th>
+              ${pricing?.includePricing ? `<th style="width: 7%;">السعر</th><th style="width: 7%;">بعد الخصم</th>` : `<th style="width: 5%;">الحالة</th>`}
               <th style="width: 5%;">QR</th>
             </tr>
           </thead>
@@ -351,8 +352,9 @@ export default function App() {
                 <td style="font-weight: 600; font-size: 8px; color: #000000;">${escapeHtml(billboard.size)}</td>
                 <td style="font-size: 9px; padding: 2px; font-weight: 700;">${escapeHtml(billboard.facesCount || '-')}</td>
                 <td style="font-size: 8px; padding: 2px;">${escapeHtml(billboard.billboardType || '-')}</td>
+                <td style="font-size: 8px; padding: 2px; font-weight: 700; background: #f0f0f0;">${level}</td>
                 ${pricing?.includePricing
-                  ? `<td style="font-size: 8px; padding: 2px; font-weight: 700; background: #f0f0f0;">${level}</td><td style="font-size: 8px; padding: 2px; font-weight: 600;">${price > 0 ? formatPrice(price) : '-'}</td><td style="font-size: 8px; padding: 2px; font-weight: 700; color: ${discountedPrice < price ? '#16a34a' : '#000'};">${discountedPrice > 0 ? formatPrice(discountedPrice) : '-'}</td>`
+                  ? `<td style="font-size: 8px; padding: 2px; font-weight: 600;">${price > 0 ? formatPrice(price) : '-'}</td><td style="font-size: 8px; padding: 2px; font-weight: 700; color: ${discountedPrice < price ? '#16a34a' : '#000'};">${discountedPrice > 0 ? formatPrice(discountedPrice) : '-'}</td>`
                   : `<td style="color: ${billboard.status === 'متاح' ? '#16a34a' : '#b45309'}; font-weight: 600; font-size: 8px;">${billboard.status === 'متاح' ? 'متاح' : formatExpiryDate(billboard.expiryDate)}</td>`
                 }
                 <td class="qr-cell">${qrCodes[billboard.id] ? `<a href="https://www.google.com/maps?q=${escapeHtml(billboard.coordinates)}" target="_blank" class="qr-link" title="اضغط لفتح الموقع"><img src="${qrCodes[billboard.id]}" class="qr-code"  alt="QR" /></a>` : '<span style="color: #999; font-size: 7px;">-</span>'}</td>

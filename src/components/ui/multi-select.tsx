@@ -20,7 +20,6 @@ export function MultiSelect({
   values,
   onValuesChange,
   options,
-  placeholder = "اختر...",
   className,
   searchable = true,
   allLabel = "الكل"

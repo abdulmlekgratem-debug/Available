@@ -836,8 +836,7 @@
 .map-popup-places > button:hover { color: hsl(var(--foreground)); border-color: #b68e2e; background: hsl(var(--primary) / .16); }
 
 /* Billboard level (فئة) — in the card body, brand palette (not an alert colour) */
-.catalog-card-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.catalog-card-title-row h3 { flex: 1; min-width: 0; }
+.catalog-level-row { display: flex; justify-content: flex-start; }
 .catalog-level {
   flex-shrink: 0;
   display: inline-flex;
