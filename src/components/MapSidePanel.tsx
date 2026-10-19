@@ -10,6 +10,7 @@ import { createMarkerIcon, getDaysRemaining } from "@/hooks/useMapMarkers"
 import { getStatusFromExpiry } from "@/utils/dateUtils"
 import { OSM_TILE_LAYERS } from "@/types/map"
 import { WHATSAPP_NUMBER } from "@/constants/contact"
+import { handleImageFallback } from "@/utils/imageFallback"
 
 const FONT_AR = { fontFamily: 'Doran, Tajawal, sans-serif' }
 const FONT_EN = { fontFamily: 'Manrope, monospace' }
@@ -221,7 +222,8 @@ export default function MapSidePanel({ billboard, isOpen, onClose, onViewImage }
               src={billboard.imageUrl || "/roadside-billboard.png"}
               alt=""
               className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40 scale-125 select-none pointer-events-none"
-              onError={(e) => { (e.target as HTMLImageElement).src = "/roadside-billboard.png" }}
+              referrerPolicy="no-referrer"
+              onError={handleImageFallback}
             />
 
             {/* Crisp centered image */}
@@ -230,7 +232,8 @@ export default function MapSidePanel({ billboard, isOpen, onClose, onViewImage }
               alt={billboard.name}
               className="relative z-10 w-full h-full object-contain cursor-zoom-in"
               onClick={() => onViewImage(billboard.imageUrl)}
-              onError={(e) => { (e.target as HTMLImageElement).src = "/roadside-billboard.png" }}
+              referrerPolicy="no-referrer"
+              onError={handleImageFallback}
             />
             
             {/* Gradient overlay */}

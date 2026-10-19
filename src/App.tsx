@@ -123,6 +123,7 @@ export default function App() {
     filters.selectedCities,
     filters.selectedAreas,
     filters.selectedSizes,
+    filters.selectedLevels,
     filters.selectedAvailability,
     filters.nearbyLocation,
   ])
@@ -192,7 +193,7 @@ export default function App() {
       selectedData.forEach((b, index) => {
         const code = b.name || b.id || `GF-${String(index + 1).padStart(4, "0")}`
         const statusText = b.status === "متاح" ? "متاح" : `ينتهي في ${b.expiryDate || "-"}`
-        message += `${index + 1}. كود: ${code} | مقاس: ${b.size} | الحالة: ${statusText}\n`
+        message += `${index + 1}. كود: ${code} | مقاس: ${b.size} | فئة: ${b.level} | الحالة: ${statusText}\n`
         message += `   الموقع: ${b.landmark || b.location} (${b.area || b.city || ""})\n`
         if (b.coordinates) {
           message += `   الخريطة: https://www.google.com/maps?q=${b.coordinates}\n`
@@ -203,7 +204,7 @@ export default function App() {
       // تنسيق مدمج لمنع تجاوز الحد الأقصى لطول الرابط في المتصفحات
       selectedData.forEach((b, index) => {
         const code = b.name || b.id || `GF-${String(index + 1).padStart(4, "0")}`
-        message += `${index + 1}. [${code}] مقاس ${b.size} - ${b.area || b.city || ''} (${b.landmark || b.location})\n`
+        message += `${index + 1}. [${code}] مقاس ${b.size} فئة ${b.level} - ${b.area || b.city || ''} (${b.landmark || b.location})\n`
       })
       message += `\nيرجى تزويدي بالتوفر وعرض السعر لهذه المجموعة.`
     }
@@ -400,6 +401,7 @@ export default function App() {
       'المدينة': b.city,
       'المنطقة': b.area,
       'المقاس': b.size,
+      'الفئة': b.level || '-',
       'عدد الأوجه': b.facesCount || '-',
       'النوع': b.billboardType || '-',
       'الحالة': b.status,
@@ -408,7 +410,7 @@ export default function App() {
     }))
     const wb = XLSX.utils.book_new()
     const ws = XLSX.utils.json_to_sheet(excelData)
-    ws['!cols'] = [{ wch: 5 }, { wch: 16 }, { wch: 40 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 15 }, { wch: 25 }]
+    ws['!cols'] = [{ wch: 5 }, { wch: 16 }, { wch: 40 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 8 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 15 }, { wch: 25 }]
     const sheetName = data ? 'اللوحات المحددة' : 'اللوحات الإعلانية'
     XLSX.utils.book_append_sheet(wb, ws, sheetName)
     const today = new Date().toLocaleDateString('ar-LY', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\//g, '-')
@@ -487,6 +489,9 @@ export default function App() {
             setSelectedAreas={filters.setSelectedAreas}
             selectedSizes={filters.selectedSizes}
             setSelectedSizes={filters.setSelectedSizes}
+            selectedLevels={filters.selectedLevels}
+            setSelectedLevels={filters.setSelectedLevels}
+            levels={filters.levels}
             selectedAvailability={filters.selectedAvailability}
             setSelectedAvailability={filters.setSelectedAvailability}
             viewMode={viewMode}
@@ -664,6 +669,12 @@ export default function App() {
                         document.getElementById('billboards-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                         toast({ title: t('list.filter_applied'), description: t('list.size_filter', { value: v }) })
                       }}
+                      onFilterByLevel={(v) => {
+                        filters.setSelectedLevels([v])
+                        setCurrentPage(1)
+                        document.getElementById('billboards-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        toast({ title: t('list.filter_applied'), description: t('card.level', { level: v }) })
+                      }}
                       onFilterByType={(v) => {
                         filters.setSearchTerm(v)
                         setCurrentPage(1)
@@ -719,7 +730,7 @@ export default function App() {
             <p className="text-muted-foreground font-semibold">{t('list.no_results_subtitle')}</p>
             <Button className="mt-6 min-h-11" onClick={() => {
               filters.setSearchTerm(''); filters.setSelectedCities([]); filters.setSelectedMunicipalities([])
-              filters.setSelectedAreas([]); filters.setSelectedSizes([]); filters.setNearbyLocation(null)
+              filters.setSelectedAreas([]); filters.setSelectedSizes([]); filters.setSelectedLevels([]); filters.setNearbyLocation(null)
               filters.setSelectedAvailability(['available']); filters.setExcludeSoonFromAvailable(false)
             }}>{ar ? 'إعادة البحث وعرض المتاح' : 'Reset search and show availability'}</Button>
             <a href="/billboard-guide.html" className="block mt-4 underline">{ar ? 'مساعدة في اختيار اللوحات' : 'Help choosing billboards'}</a>

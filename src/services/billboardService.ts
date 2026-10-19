@@ -1,6 +1,10 @@
 import { getSheet } from './sheetLoader'
 import { Billboard } from '@/types'
 import { parseExpiryDate, getStatusFromExpiry } from '@/utils/dateUtils'
+import { BILLBOARD_PLACEHOLDER } from '@/utils/imageFallback'
+
+// المستوى/الفئة يُستخدم في التسعير؛ القيمة الافتراضية A كما في خدمة الأسعار
+const normalizeLevel = (raw: unknown) => (raw ?? '').toString().trim().toUpperCase() || 'A'
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const formatYmd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -34,21 +38,21 @@ export async function loadBillboardsFromExcel(): Promise<Billboard[]> {
       .map((row: any, index: number) => {
         const id = (row['ر.م'] || row['رقم اللوحة'] || `BB-${index + 1}`).toString().trim()
         const name = (row['اسم لوحة'] || row['اسم اللوحة'] || `لوحة-${index + 1}`).toString().trim()
-        const location = (row['اقرب نقطة دالة'] || row['أقرب نقطة دالة'] || 'موقع غير محدد').toString().trim()
+        const location = (row['اقرب نقطة دالة'] || row['أقرب نقطة دالة'] || row['أقرب معلم'] || row['اقرب معلم'] || 'موقع غير محدد').toString().trim()
         const municipality = (row['البلدية'] || 'غير محدد').toString().trim()
         const city = (row['مدينة'] || row['المدينة'] || 'غير محدد').toString().trim()
         const area = (row['منطقة'] || row['المنطقة'] || municipality).toString().trim()
-        const size = (row['حجم'] || row['الحجم'] || row['المقاس مع الدغاية'] || '12X4').toString().trim()
-        const coordinates = row['احداثي - GPS'] || row['الإحداثيات GPS'] || ''
+        const size = (row['حجم'] || row['الحجم'] || row['المقاس'] || row['المقاس مع الدغاية'] || '12X4').toString().trim()
+        const coordinates = row['احداثي - GPS'] || row['الإحداثيات GPS'] || row['إحداثيات GPS'] || row['احداثيات GPS'] || ''
 
-        let imageUrl = row['image_url'] || row['@IMAGE'] || '/roadside-billboard.png'
+        let imageUrl = row['image_url'] || row['رابط الصورة'] || BILLBOARD_PLACEHOLDER
         if (imageUrl.includes('drive.google.com')) {
           const fileId = imageUrl.match(/id=([a-zA-Z0-9_-]+)/)?.[1] ||
                          imageUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1]
           if (fileId) imageUrl = `https://drive.google.com/uc?export=view&id=${fileId}`
         }
 
-        const expiryRaw = row['تاريخ انتهاء الإيجار'] || row['تاريخ الانتهاء'] || row['تاريخ انتهاء العقد'] || row['تاريخ انتهاء الحجز'] || row['تاريخ الإتاحة'] || row['تاريخ انتهاء'] || row['انتهاء'] || row['expiryDate'] || row['Expiry'] || ''
+        const expiryRaw = row['تاريخ انتهاء الإيجار'] || row['تاريخ نهاية الإيجار'] || row['تاريخ الانتهاء'] || row['تاريخ انتهاء العقد'] || row['تاريخ انتهاء الحجز'] || row['تاريخ الإتاحة'] || row['تاريخ انتهاء'] || row['انتهاء'] || row['expiryDate'] || row['Expiry'] || ''
         const parsedDate = parseDateValue(expiryRaw)
         const expiryDate = parsedDate ? formatYmd(parsedDate) : null
         const status = getStatusFromExpiry(expiryDate)
@@ -66,7 +70,7 @@ export async function loadBillboardsFromExcel(): Promise<Billboard[]> {
           city: city.toString(),
           area: area.toString(),
           size: size.toString(),
-          level: (row['الفئة'] || row['مستوى'] || row['level'] || 'A').toString(),
+          level: normalizeLevel(row['مستوى'] || row['المستوى'] || row['الفئة'] || row['level']),
           status,
           expiryDate,
           coordinates: coordinates.toString(),

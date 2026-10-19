@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { ZoomIn, ZoomOut, RotateCcw, X, Maximize, Move } from 'lucide-react'
+import { handleImageFallback } from '@/utils/imageFallback'
 
 interface ImageViewerModalProps {
   imageUrl: string | null
@@ -303,7 +304,8 @@ export default function ImageViewerModal({ imageUrl, onClose }: ImageViewerModal
             alt="معاينة اللوحة بدقة عالية"
             draggable={false}
             className="max-w-[92vw] max-h-[82vh] w-auto h-auto object-contain rounded-2xl border-2 border-primary/40 shadow-[0_25px_80px_rgba(0,0,0,0.95)] pointer-events-auto select-none"
-            onError={(e) => { (e.target as HTMLImageElement).src = "/roadside-billboard.png" }}
+            referrerPolicy="no-referrer"
+            onError={handleImageFallback}
           />
         </div>
       </div>

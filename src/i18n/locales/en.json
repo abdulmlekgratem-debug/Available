@@ -116,7 +116,9 @@
     "select": "Select this billboard",
     "deselect": "Deselect this billboard",
     "status_label": "Availability: {{status}}",
-    "landmark_label": "Landmark: {{landmark}}"
+    "landmark_label": "Landmark: {{landmark}}",
+    "level": "Level {{level}}",
+    "level_title": "Billboard level {{level}} — click to show this level"
   },
   "clients": {
     "badge": "Trusted partners",
@@ -193,7 +195,9 @@
     "pdf_tooltip": "Export the selected billboards list as PDF",
     "excel_tooltip": "Export the billboards list as Excel",
     "view_grid": "Grid view",
-    "view_list": "List view"
+    "view_list": "List view",
+    "level": "Level",
+    "all_levels": "All levels"
   },
   "list": {
     "cards_per_row": "cards/row",

@@ -15,6 +15,9 @@ interface SearchFiltersProps {
   setSelectedAreas: (areas: string[]) => void
   selectedSizes: string[]
   setSelectedSizes: (sizes: string[]) => void
+  selectedLevels: string[]
+  setSelectedLevels: (levels: string[]) => void
+  levels: string[]
   selectedAvailability: string[]
   setSelectedAvailability?: (availability: string[]) => void
   viewMode: "grid" | "list"
@@ -41,13 +44,14 @@ export default function SearchFilters(p: SearchFiltersProps) {
   const [isLocating, setIsLocating] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const advancedCount = p.selectedMunicipalities.length + p.selectedAreas.length
-  const count = p.selectedMunicipalities.length + p.selectedCities.length + p.selectedAreas.length + p.selectedSizes.length + (p.searchTerm ? 1 : 0) + (p.isNearbyActive ? 1 : 0) + (p.selectedAvailability.some(v => v !== 'all') ? 1 : 0)
+  const count = p.selectedMunicipalities.length + p.selectedCities.length + p.selectedAreas.length + p.selectedSizes.length + p.selectedLevels.length + (p.searchTerm ? 1 : 0) + (p.isNearbyActive ? 1 : 0) + (p.selectedAvailability.some(v => v !== 'all') ? 1 : 0)
   const clear = () => {
     p.setSearchTerm('')
     p.setSelectedMunicipalities([])
     p.setSelectedCities([])
     p.setSelectedAreas([])
     p.setSelectedSizes([])
+    p.setSelectedLevels([])
     p.setSelectedAvailability?.(['all'])
     p.onClearNearby?.()
   }
@@ -76,6 +80,7 @@ export default function SearchFilters(p: SearchFiltersProps) {
           <div className="search-keyword"><label htmlFor="billboard-search-input">{t('search.label')}</label><div className="search-input-wrap"><Search size={19} /><input id="billboard-search-input" type="search" value={p.searchTerm} placeholder={ar ? 'رقم اللوحة، المنطقة، أو أقرب معلم…' : 'Billboard code, area, or landmark…'} onChange={e => p.setSearchTerm(e.target.value)} autoComplete="off" />{p.searchTerm && <button onClick={() => p.setSearchTerm('')} aria-label={t('search.clear_search')}><X size={17} /></button>}</div></div>
           <div className="search-field"><span id="city-filter-label">{t('search.city')}</span><MultiSelect labelId="city-filter-label" values={p.selectedCities} onValuesChange={p.setSelectedCities} options={p.cities} allLabel={t('search.all_cities')} /></div>
           <div className="search-field"><span id="size-filter-label">{t('search.size')}</span><MultiSelect labelId="size-filter-label" values={p.selectedSizes} onValuesChange={p.setSelectedSizes} options={p.sizes} allLabel={t('search.all_sizes')} /></div>
+          {p.levels.length > 1 && <div className="search-field"><span id="level-filter-label">{t('search.level')}</span><MultiSelect labelId="level-filter-label" values={p.selectedLevels} onValuesChange={p.setSelectedLevels} options={p.levels} allLabel={t('search.all_levels')} /></div>}
         </div>
         <details className="search-disclosure" open={advancedOpen} onToggle={e => setAdvancedOpen(e.currentTarget.open)}>
           <summary>{ar ? 'فلاتر إضافية وتصدير' : 'More filters & export'}{advancedCount > 0 && <span className="filter-count">{advancedCount}</span>}</summary>

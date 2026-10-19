@@ -22,7 +22,7 @@ export const createCompactPopupContent = (billboard: Billboard, isSelected = fal
   const whatsapp = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`مرحباً، أريد الاستفسار عن اللوحة ${code}، ${location}`)}`
   return `<article class="billboard-map-popup" dir="rtl">
     <button type="button" class="map-popup-image" aria-label="معاينة صورة اللوحة" data-image="${encoded(image)}" onclick="document.dispatchEvent(new CustomEvent('showBillboardImage',{detail:decodeURIComponent(this.dataset.image)}))">
-      <img src="${escapeHtml(image)}" alt="${escapeHtml(location)}" onerror="this.onerror=null;this.src='/roadside-billboard.png'" />
+      <img src="${escapeHtml(image)}" alt="${escapeHtml(location)}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/roadside-billboard.png'" />
       <span class="map-popup-preview">تكبير الصورة</span>
     </button>
     <div class="map-popup-body">

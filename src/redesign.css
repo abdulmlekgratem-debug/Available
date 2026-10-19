@@ -834,3 +834,32 @@
 
 .map-popup-places > button { color: inherit; cursor: pointer; font-family: inherit; min-height: 28px; }
 .map-popup-places > button:hover { color: hsl(var(--foreground)); border-color: #b68e2e; background: hsl(var(--primary) / .16); }
+
+/* Billboard level (فئة) — in the card body, brand palette (not an alert colour) */
+.catalog-card-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.catalog-card-title-row h3 { flex: 1; min-width: 0; }
+.catalog-level {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--primary) / .45);
+  background: hsl(var(--primary) / .12);
+  color: hsl(var(--foreground));
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.catalog-level svg { color: hsl(var(--primary)); }
+.catalog-level:not(:disabled):hover { background: hsl(var(--primary) / .22); border-color: hsl(var(--primary) / .7); }
+.catalog-level:disabled { cursor: default; }
+.catalog-level:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; }
+
+/* Availability uses the brand palette; only soon (orange) and rented (red) stand out as alerts */
+.catalog-status.status-available { background: rgba(214, 172, 64, 0.95); color: #181818; border-color: rgba(255, 255, 255, 0.5); }
+.card-badge-size { background: rgba(15, 15, 22, 0.78); color: #f6e683; border-color: rgba(214, 172, 64, 0.6); }
+.card-badge-size:hover { background: rgba(15, 15, 22, 0.92); }

@@ -116,7 +116,9 @@
     "select": "تحديد هذه اللوحة",
     "deselect": "إلغاء تحديد هذه اللوحة",
     "status_label": "حالة التوفر: {{status}}",
-    "landmark_label": "أقرب نقطة دالة: {{landmark}}"
+    "landmark_label": "أقرب نقطة دالة: {{landmark}}",
+    "level": "فئة {{level}}",
+    "level_title": "فئة اللوحة {{level}} — اضغط لعرض لوحات هذه الفئة"
   },
   "clients": {
     "badge": "شركاء النجاح",
@@ -193,7 +195,9 @@
     "pdf_tooltip": "تصدير قائمة اللوحات المحددة كملف PDF",
     "excel_tooltip": "تصدير قائمة اللوحات كملف Excel",
     "view_grid": "عرض شبكي للوحات",
-    "view_list": "عرض قائمة للوحات"
+    "view_list": "عرض قائمة للوحات",
+    "level": "الفئة",
+    "all_levels": "كل الفئات"
   },
   "list": {
     "cards_per_row": "كروت/صف",

@@ -1,10 +1,11 @@
-import { Navigation, Check, Plus, Ruler, Layers, Copy, Clock } from "lucide-react"
+import { Navigation, Check, Plus, Ruler, Layers, Copy, Award } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Billboard } from "@/types"
 import { DisplayMode } from "@/hooks/useDisplayMode"
 import { getDaysRemaining, getStatusFromExpiry } from "@/utils/dateUtils"
 import { toast } from "@/hooks/use-toast"
+import { BILLBOARD_PLACEHOLDER, cardThumbnail, handleImageFallback } from "@/utils/imageFallback"
 
 interface BillboardCardProps {
   billboard: Billboard
@@ -18,6 +19,7 @@ interface BillboardCardProps {
   onFilterByCity?: (city: string) => void
   onFilterBySize?: (size: string) => void
   onFilterByType?: (type: string) => void
+  onFilterByLevel?: (level: string) => void
 }
 
 export default function BillboardCard({
@@ -32,6 +34,7 @@ export default function BillboardCard({
   onFilterByCity,
   onFilterBySize,
   onFilterByType,
+  onFilterByLevel,
 }: BillboardCardProps) {
   const { t, i18n } = useTranslation()
   const ar = i18n.language.startsWith('ar')
@@ -64,13 +67,15 @@ export default function BillboardCard({
   const effectiveStatus = billboard.expiryDate ? getStatusFromExpiry(billboard.expiryDate) : (billboard.status || 'متاح')
   const status = effectiveStatus === 'متاح' ? 'available' : effectiveStatus === 'قريباً' ? 'soon' : 'rented'
 
-  const statusLabel = status === 'soon' && days !== null ? (ar ? 'سيتاح بعد ' + days + ' يوم' : 'Available in ' + days + ' days') : status === 'available'
+  const hasDays = days !== null && days > 0
+  const statusLabel = status === 'available'
     ? t('status.available')
-    : status === 'soon'
-      ? t('status.soon')
-      : t('status.rented')
+    : hasDays
+      ? (ar ? 'متاح بعد ' + days + ' يوم' : 'Available in ' + days + ' days')
+      : status === 'soon' ? t('status.soon') : t('status.rented')
 
   const location = billboard.landmark || billboard.location || billboard.city
+  const level = billboard.level?.trim().toUpperCase()
 
   return (
     <article
@@ -82,18 +87,16 @@ export default function BillboardCard({
         <button
           type="button"
           className="catalog-image-button"
-          onClick={() => onViewImage(billboard.imageUrl || '/roadside-billboard.png')}
+          onClick={() => onViewImage(billboard.imageUrl || BILLBOARD_PLACEHOLDER)}
           aria-label={(ar ? 'معاينة صورة اللوحة ' : 'Preview billboard ') + (billboard.name || location)}
         >
           <img
-            src={billboard.imageUrl || '/roadside-billboard.png'}
+            src={cardThumbnail(billboard.imageUrl || BILLBOARD_PLACEHOLDER)}
+            referrerPolicy="no-referrer"
             alt={location}
             loading="lazy"
             decoding="async"
-            onError={(e) => {
-              e.currentTarget.onerror = null
-              e.currentTarget.src = '/roadside-billboard.png'
-            }}
+            onError={handleImageFallback}
           />
           <div className="card-image-gradient-top" />
           <div className="card-image-gradient-bottom" />
@@ -167,16 +170,6 @@ export default function BillboardCard({
             </div>
           ) : <div />}
 
-          {/* Days Remaining Countdown in Center of Image Bottom */}
-          {days !== null && days > 0 ? (
-            <span
-              className={`card-badge card-badge-days ${days <= 20 ? 'is-soon' : 'is-rented'}`}
-              title={ar ? `متبقي ${days} يوم حتى انتهاء الحجز` : `${days} days left`}
-            >
-              <Clock size={11} className="flex-shrink-0" />
-              <span>{ar ? `متبقي ${days} يوم` : `${days}d left`}</span>
-            </span>
-          ) : <div />}
 
           {/* Billboard Code with Instant Copy */}
           <button
@@ -193,7 +186,21 @@ export default function BillboardCard({
 
       {/* Streamlined Card Body */}
       <div className="catalog-card-body">
-        <h3 title={location}>{location}</h3>
+        <div className="catalog-card-title-row">
+          <h3 title={location}>{location}</h3>
+          {level && (
+            <button
+              type="button"
+              className="catalog-level"
+              onClick={() => onFilterByLevel?.(level)}
+              disabled={!onFilterByLevel}
+              title={t('card.level_title', { level })}
+            >
+              <Award size={13} aria-hidden="true" />
+              <span>{t('card.level', { level })}</span>
+            </button>
+          )}
+        </div>
 
         <div className="catalog-location" aria-label={ar ? 'المنطقة والبلدية والمدينة' : 'Area, municipality and city'}>
           {[

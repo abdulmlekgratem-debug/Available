@@ -26,6 +26,8 @@ interface UseBillboardFiltersReturn {
   setSelectedAreas: (v: string[]) => void
   selectedSizes: string[]
   setSelectedSizes: (v: string[]) => void
+  selectedLevels: string[]
+  setSelectedLevels: (v: string[]) => void
   selectedAvailability: string[]
   setSelectedAvailability: React.Dispatch<React.SetStateAction<string[]>>
   toggleAvailability: (v: string) => void
@@ -41,6 +43,7 @@ interface UseBillboardFiltersReturn {
   cities: string[]
   areas: string[]
   sizes: string[]
+  levels: string[]
   availabilityOptions: { value: string; label: string; count: number }[]
 }
 
@@ -64,6 +67,7 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
   const [selectedCities, setSelectedCities] = useState<string[]>([])
   const [selectedAreas, setSelectedAreas] = useState<string[]>([])
   const [selectedSizes, setSelectedSizes] = useState<string[]>([])
+  const [selectedLevels, setSelectedLevels] = useState<string[]>([])
   const [selectedAvailability, setSelectedAvailability] = useState<string[]>(["available"])
   const [excludeSoonFromAvailable, setExcludeSoonFromAvailable] = useState<boolean>(false)
   const [nearbyLocation, setNearbyLocation] = useState<NearbyLocation | null>(null)
@@ -102,6 +106,10 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
     () => Array.from(new Set(billboards.map(b => b.size).filter(Boolean))),
     [billboards]
   )
+  const levels = useMemo(
+    () => Array.from(new Set(billboards.map(b => b.level).filter(Boolean))).sort(),
+    [billboards]
+  )
 
   // Apply filters except availability (used for the map which has its own status filter)
   const filteredBillboardsForMap = useMemo(() => {
@@ -131,6 +139,9 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
     if (selectedSizes.length > 0) {
       filtered = filtered.filter(b => selectedSizes.includes(b.size))
     }
+    if (selectedLevels.length > 0) {
+      filtered = filtered.filter(b => selectedLevels.includes(b.level))
+    }
 
     if (nearbyLocation) {
       const { lat: userLat, lng: userLng, radius } = nearbyLocation
@@ -148,7 +159,7 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
     }
 
     return filtered
-  }, [billboards, searchTerm, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, nearbyLocation])
+  }, [billboards, searchTerm, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels, nearbyLocation])
 
   // Availability options with counts based on active filtered billboards pool
   const availabilityOptions = useMemo(() => {
@@ -193,13 +204,14 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
     selectedCities, setSelectedCities,
     selectedAreas, setSelectedAreas,
     selectedSizes, setSelectedSizes,
+    selectedLevels, setSelectedLevels,
     selectedAvailability, setSelectedAvailability,
     toggleAvailability,
     excludeSoonFromAvailable, setExcludeSoonFromAvailable,
     nearbyLocation, setNearbyLocation,
     filteredBillboards,
     filteredBillboardsForMap,
-    municipalities, cities, areas, sizes,
+    municipalities, cities, areas, sizes, levels,
     availabilityOptions,
   }
 }

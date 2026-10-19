@@ -1,13 +1,15 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { componentTagger } from "lovable-tagger";
+import { seoPrerender } from "./seo/prerender";
 
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [
     react(),
     mode === 'development' && componentTagger(),
+    seoPrerender(loadEnv(mode, __dirname, 'VITE_').VITE_SHEET_XLSX_URL),
   ].filter(Boolean),
   server: {
     host: '0.0.0.0',
