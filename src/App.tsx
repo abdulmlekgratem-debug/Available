@@ -288,6 +288,8 @@ export default function App() {
           td { border: 1px solid #000000; padding: 2px; text-align: center; vertical-align: middle; background: #ffffff; color: #000; }
           td.number-cell { background: #E8CC64; padding: 2px; font-weight: 700; font-size: 9px; color: #000; width: 60px; }
           td.image-cell { background: #ffffff; padding: 0; width: 90px; height: 64px; position: relative; }
+          td.image-cell, .image-placeholder { border-radius: 0 !important; overflow: hidden; }
+          td.level-cell { padding: 2px; font-size: 9px; font-weight: 700; color: #000; background: #fff; direction: ltr; }
           .billboard-image { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; display: block; margin: 0; border-radius: 0 !important; }
           .billboard-number { color: #000; font-weight: 700; font-size: 9px; }
           .status-available { color: #16a34a; font-weight: 700; font-size: 8px; }
@@ -352,7 +354,7 @@ export default function App() {
                 <td style="font-weight: 600; font-size: 8px; color: #000000;">${escapeHtml(billboard.size)}</td>
                 <td style="font-size: 9px; padding: 2px; font-weight: 700;">${escapeHtml(billboard.facesCount || '-')}</td>
                 <td style="font-size: 8px; padding: 2px;">${escapeHtml(billboard.billboardType || '-')}</td>
-                <td style="font-size: 8px; padding: 2px; font-weight: 700; background: #f0f0f0;">${level}</td>
+                <td class="level-cell">${level}</td>
                 ${pricing?.includePricing
                   ? `<td style="font-size: 8px; padding: 2px; font-weight: 600;">${price > 0 ? formatPrice(price) : '-'}</td><td style="font-size: 8px; padding: 2px; font-weight: 700; color: ${discountedPrice < price ? '#16a34a' : '#000'};">${discountedPrice > 0 ? formatPrice(discountedPrice) : '-'}</td>`
                   : `<td style="color: ${billboard.status === 'متاح' ? '#16a34a' : '#b45309'}; font-weight: 600; font-size: 8px;">${billboard.status === 'متاح' ? 'متاح' : formatExpiryDate(billboard.expiryDate)}</td>`
