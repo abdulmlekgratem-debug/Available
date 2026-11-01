@@ -283,17 +283,18 @@ export default function App() {
           body { font-family: 'Doran', 'Manrope', 'Tajawal', 'Arial', sans-serif; direction: rtl; background: #ffffff; color: #000; line-height: 1.3; font-size: 9px; }
           .header-section { width: 100%; margin-bottom: 10px; }
           .header-image { width: 100%; height: auto; display: block; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 8px; background: #ffffff; }
+          table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 10px; font-size: 8px; background: #ffffff; }
+          th, td { overflow-wrap: anywhere; }
           th { background: #000000; color: #E8CC64; font-weight: 700; font-size: 8px; height: 30px; border: 1px solid #000000; padding: 4px 2px; }
           td { border: 1px solid #000000; padding: 2px; text-align: center; vertical-align: middle; background: #ffffff; color: #000; }
-          td.number-cell { background: #E8CC64; padding: 2px; font-weight: 700; font-size: 9px; color: #000; width: 60px; }
-          td.image-cell { background: #ffffff; padding: 0; width: 90px; height: 64px; position: relative; }
+          td.number-cell { background: #E8CC64; padding: 2px; font-weight: 700; font-size: 9px; color: #000; }
+          td.image-cell { background: #ffffff; padding: 0; height: 64px; position: relative; }
           td.image-cell, .image-placeholder { border-radius: 0 !important; overflow: hidden; }
           td.level-cell { padding: 2px; font-size: 9px; font-weight: 700; color: #000; background: #fff; direction: ltr; }
           .billboard-image { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; display: block; margin: 0; border-radius: 0 !important; }
           .billboard-number { color: #000; font-weight: 700; font-size: 9px; }
           .status-available { color: #16a34a; font-weight: 700; font-size: 8px; }
-          td.qr-cell { width: 60px; height: 64px; padding: 0; vertical-align: middle; position: relative; }
+          td.qr-cell { height: 64px; padding: 0; vertical-align: middle; position: relative; }
           .qr-code { width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0 !important; display: block; cursor: pointer; }
           .qr-link { position: absolute; inset: 0; display: block; text-align: center; }
           .image-placeholder { width: 100%; height: 55px; background: #f0f0f0; display: flex; align-items: center; justify-content: center; font-size: 7px; color: #666; text-align: center; }
@@ -346,7 +347,7 @@ export default function App() {
               return `
               <tr style="height: 60px;">
                 <td class="number-cell"><div class="billboard-number">${index + 1}</div></td>
-                <td style="font-size: 8px; font-weight: 800; color: #1a1a2e; background: #f5f5f5; padding: 4px; white-space: nowrap;"><span dir="ltr" style="direction:ltr; unicode-bidi:bidi-override; display:inline-block;">${exportCode}</span></td>
+                <td style="font-size: 8px; font-weight: 800; color: #1a1a2e; background: #f5f5f5; padding: 4px; white-space: normal;"><span dir="ltr" style="direction:ltr; unicode-bidi:bidi-override; display:inline-block;">${exportCode}</span></td>
                 ${includeImages ? `<td class="image-cell">${billboard.imageUrl ? `<img src="${escapeHtml(printImages.get(billboard.imageUrl) || billboard.imageUrl)}" alt="صورة" class="billboard-image" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"><div class="image-placeholder" style="display:none;"><span>صورة</span></div>` : `<div class="image-placeholder"><span>صورة</span></div>`}</td>` : ''}
                 <td style="font-weight: 500; text-align: right; padding: 4px; font-size: 8px;">${escapeHtml(billboard.location)}</td>
                 <td style="font-size: 8px; padding: 2px;">${escapeHtml(billboard.area)}</td>
