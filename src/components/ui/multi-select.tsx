@@ -61,7 +61,10 @@ export function MultiSelect({
     option.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
-  const isAllSelected = values.length === 0 || values.includes("all")
+  const isAllSelected =
+    values.length === 0 ||
+    values.includes("all") ||
+    (options.length > 0 && options.every(option => values.includes(option)))
 
   const toggleOption = (option: string) => {
     if (option === "all") {
