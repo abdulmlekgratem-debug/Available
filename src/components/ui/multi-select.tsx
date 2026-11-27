@@ -61,18 +61,11 @@ export function MultiSelect({
     option.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
-  const isAllSelected =
-    values.length === 0 ||
-    values.includes("all") ||
-    (options.length > 0 && options.every(option => values.includes(option)))
+  const isAllSelected = values.length === 0 || values.includes("all")
 
   const toggleOption = (option: string) => {
     if (option === "all") {
       onValuesChange([])
-      return
-    }
-    if (isAllSelected) {
-      onValuesChange(options.filter(v => v !== option))
       return
     }
     const newValues = values.includes(option)
@@ -194,7 +187,6 @@ export function MultiSelect({
             {/* All option */}
             <DropdownItem
               isSelected={isAllSelected}
-              showCheck={false}
               onClick={() => toggleOption("all")}
             >
               {allLabel}
@@ -202,7 +194,7 @@ export function MultiSelect({
 
             {filteredOptions.length > 0 ? (
               filteredOptions.map((option) => {
-                const isSelected = isAllSelected || values.includes(option)
+                const isSelected = values.includes(option)
                 return (
                   <DropdownItem
                     key={option}
@@ -229,12 +221,10 @@ export function MultiSelect({
 // Internal item component with dynamic theme classes
 function DropdownItem({
   isSelected,
-  showCheck = true,
   onClick,
   children,
 }: {
   isSelected: boolean
-  showCheck?: boolean
   onClick: () => void
   children: React.ReactNode
 }) {
@@ -251,18 +241,16 @@ function DropdownItem({
       onClick={onClick}
     >
       <span className="truncate pr-1">{children}</span>
-      {showCheck && (
-        <div className={cn(
-          "w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-all",
-          isSelected
-            ? "bg-primary border-primary text-primary-foreground shadow-sm"
-            : "border-border/80 bg-background/60"
-        )}>
-          {isSelected && (
-            <Check className="w-3.5 h-3.5 stroke-[3]" />
-          )}
-        </div>
-      )}
+      <div className={cn(
+        "w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-all",
+        isSelected 
+          ? "bg-primary border-primary text-primary-foreground shadow-sm" 
+          : "border-border/80 bg-background/60"
+      )}>
+        {isSelected && (
+          <Check className="w-3.5 h-3.5 stroke-[3]" />
+        )}
+      </div>
     </button>
   )
 }

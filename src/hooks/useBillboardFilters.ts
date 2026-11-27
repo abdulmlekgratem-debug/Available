@@ -89,30 +89,8 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
     })
   }
 
-  // Unique filter options
-  const municipalities = useMemo(
-    () => Array.from(new Set(billboards.map(b => b.municipality).filter(Boolean))),
-    [billboards]
-  )
-  const cities = useMemo(
-    () => Array.from(new Set(billboards.map(b => b.city).filter(Boolean))),
-    [billboards]
-  )
-  const areas = useMemo(
-    () => Array.from(new Set(billboards.map(b => b.area).filter(Boolean))),
-    [billboards]
-  )
-  const sizes = useMemo(
-    () => Array.from(new Set(billboards.map(b => b.size).filter(Boolean))),
-    [billboards]
-  )
-  const levels = useMemo(
-    () => Array.from(new Set(billboards.map(b => b.level).filter(Boolean))).sort(),
-    [billboards]
-  )
-
-  // Apply filters except availability (used for the map which has its own status filter)
-  const filteredBillboardsForMap = useMemo(() => {
+  // Base filter: search term + nearby location
+  const baseFilteredBillboards = useMemo(() => {
     let filtered = billboards
 
     if (searchTerm) {
@@ -125,22 +103,6 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
         )
         return tokens.every(t => haystack.includes(t))
       })
-    }
-
-    if (selectedMunicipalities.length > 0) {
-      filtered = filtered.filter(b => selectedMunicipalities.includes(b.municipality))
-    }
-    if (selectedCities.length > 0) {
-      filtered = filtered.filter(b => selectedCities.includes(b.city))
-    }
-    if (selectedAreas.length > 0) {
-      filtered = filtered.filter(b => selectedAreas.includes(b.area))
-    }
-    if (selectedSizes.length > 0) {
-      filtered = filtered.filter(b => selectedSizes.includes(b.size))
-    }
-    if (selectedLevels.length > 0) {
-      filtered = filtered.filter(b => selectedLevels.includes(b.level))
     }
 
     if (nearbyLocation) {
@@ -159,7 +121,67 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
     }
 
     return filtered
-  }, [billboards, searchTerm, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels, nearbyLocation])
+  }, [billboards, searchTerm, nearbyLocation])
+
+  type FilterDimension = 'municipality' | 'city' | 'area' | 'size' | 'level'
+
+  const filterByDimensions = (pool: Billboard[], exclude?: FilterDimension) => {
+    let filtered = pool
+    if (exclude !== 'municipality' && selectedMunicipalities.length > 0) {
+      filtered = filtered.filter(b => selectedMunicipalities.includes(b.municipality))
+    }
+    if (exclude !== 'city' && selectedCities.length > 0) {
+      filtered = filtered.filter(b => selectedCities.includes(b.city))
+    }
+    if (exclude !== 'area' && selectedAreas.length > 0) {
+      filtered = filtered.filter(b => selectedAreas.includes(b.area))
+    }
+    if (exclude !== 'size' && selectedSizes.length > 0) {
+      filtered = filtered.filter(b => selectedSizes.includes(b.size))
+    }
+    if (exclude !== 'level' && selectedLevels.length > 0) {
+      filtered = filtered.filter(b => selectedLevels.includes(b.level))
+    }
+    return filtered
+  }
+
+  // Apply filters except availability (used for the map which has its own status filter)
+  const filteredBillboardsForMap = useMemo(
+    () => filterByDimensions(baseFilteredBillboards),
+    [baseFilteredBillboards, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels]
+  )
+
+  // Pool scoped by search, nearby, and availability for dynamic cascading filter options
+  const availabilityScopedPool = useMemo(() => {
+    if (!selectedAvailability.length || selectedAvailability.includes('all')) return baseFilteredBillboards
+    return baseFilteredBillboards.filter(b => selectedAvailability.some(period => matchesAvailability(b, period, excludeSoonFromAvailable)))
+  }, [baseFilteredBillboards, selectedAvailability, excludeSoonFromAvailable])
+
+  // Dynamic unique filter options that expand/narrow based on other active filters
+  const municipalities = useMemo(() => {
+    const opts = filterByDimensions(availabilityScopedPool, 'municipality').map(b => b.municipality).filter(Boolean)
+    return Array.from(new Set([...opts, ...selectedMunicipalities]))
+  }, [availabilityScopedPool, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels])
+
+  const cities = useMemo(() => {
+    const opts = filterByDimensions(availabilityScopedPool, 'city').map(b => b.city).filter(Boolean)
+    return Array.from(new Set([...opts, ...selectedCities]))
+  }, [availabilityScopedPool, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels])
+
+  const areas = useMemo(() => {
+    const opts = filterByDimensions(availabilityScopedPool, 'area').map(b => b.area).filter(Boolean)
+    return Array.from(new Set([...opts, ...selectedAreas]))
+  }, [availabilityScopedPool, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels])
+
+  const sizes = useMemo(() => {
+    const opts = filterByDimensions(availabilityScopedPool, 'size').map(b => b.size).filter(Boolean)
+    return Array.from(new Set([...opts, ...selectedSizes]))
+  }, [availabilityScopedPool, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels])
+
+  const levels = useMemo(() => {
+    const opts = filterByDimensions(availabilityScopedPool, 'level').map(b => b.level).filter(Boolean)
+    return Array.from(new Set([...opts, ...selectedLevels])).sort()
+  }, [availabilityScopedPool, selectedMunicipalities, selectedCities, selectedAreas, selectedSizes, selectedLevels])
 
   // Availability options with counts based on active filtered billboards pool
   const availabilityOptions = useMemo(() => {
