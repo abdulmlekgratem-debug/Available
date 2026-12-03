@@ -3,8 +3,8 @@ import { Billboard } from '@/types'
 import { parseExpiryDate, getStatusFromExpiry } from '@/utils/dateUtils'
 import { BILLBOARD_PLACEHOLDER } from '@/utils/imageFallback'
 
-// المستوى/الفئة يُستخدم في التسعير؛ القيمة الافتراضية A كما في خدمة الأسعار
-const normalizeLevel = (raw: unknown) => (raw ?? '').toString().trim().toUpperCase() || 'A'
+// المستوى/الفئة: يبقى فارغاً إذا لم يُحدَّد حتى لا يُعرض مستوى غير حقيقي (التسعير يفترض A عند الحاجة)
+const normalizeLevel = (raw: unknown) => (raw ?? '').toString().trim().toUpperCase()
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const formatYmd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`

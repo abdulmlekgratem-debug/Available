@@ -72,21 +72,10 @@ export function useBillboardFilters(billboards: Billboard[]): UseBillboardFilter
   const [excludeSoonFromAvailable, setExcludeSoonFromAvailable] = useState<boolean>(false)
   const [nearbyLocation, setNearbyLocation] = useState<NearbyLocation | null>(null)
 
+  // اختيار واحد فقط: الضغط على نطاق يستبدل النطاق الحالي حتى تتقيد بقية الفلاتر به،
+  // والضغط على النطاق النشط مرة أخرى يعيد "جميع اللوحات"
   const toggleAvailability = (period: string) => {
-    if (period === "all") {
-      setSelectedAvailability(["all"])
-      return
-    }
-    setSelectedAvailability(prev => {
-      if (prev.includes("all") || prev.length === 0) {
-        return [period]
-      }
-      if (prev.includes(period)) {
-        const next = prev.filter(p => p !== period)
-        return next.length === 0 ? ["all"] : next
-      }
-      return [...prev.filter(p => p !== "all"), period]
-    })
+    setSelectedAvailability(prev => (period === "all" || prev.includes(period) ? ["all"] : [period]))
   }
 
   // Base filter: search term + nearby location

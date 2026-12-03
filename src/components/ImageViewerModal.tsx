@@ -1,329 +1,238 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { ZoomIn, ZoomOut, RotateCcw, X, Maximize, Move } from 'lucide-react'
-import { handleImageFallback } from '@/utils/imageFallback'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, Loader2, MapPin, Maximize2, Minus, Plus, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { cardThumbnail, handleImageFallback } from '@/utils/imageFallback'
+
+export interface ViewerInfo {
+  id: string
+  title?: string
+  place?: string
+  size?: string
+  code?: string
+}
 
 interface ImageViewerModalProps {
   imageUrl: string | null
   onClose: () => void
+  info?: ViewerInfo
+  isSelected?: boolean
+  onToggleSelection?: (id: string) => void
 }
 
-export default function ImageViewerModal({ imageUrl, onClose }: ImageViewerModalProps) {
-  const [scale, setScale] = useState(1)
-  const [position, setPosition] = useState({ x: 0, y: 0 })
-  const [isDragging, setIsDragging] = useState(false)
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 })
-  const containerRef = useRef<HTMLDivElement>(null)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const closeRef = useRef<HTMLButtonElement>(null)
-  const lastTouchDistanceRef = useRef<number | null>(null)
-  const pointerDownPos = useRef({ x: 0, y: 0 })
-  const hasDragged = useRef(false)
+const MIN = 1
+const MAX = 5
+
+/** Full-screen photo viewer: fit to screen, zoom toward the pointer, drag to pan, pinch on touch. */
+export default function ImageViewerModal({ imageUrl, onClose, info, isSelected, onToggleSelection }: ImageViewerModalProps) {
+  const { i18n } = useTranslation()
+  const ar = i18n.language?.startsWith('ar')
+  const [view, setView] = useState({ s: 1, x: 0, y: 0 })
+  const [loaded, setLoaded] = useState(false)
+  const [animate, setAnimate] = useState(true)
+  const stage = useRef<HTMLDivElement>(null)
+  const img = useRef<HTMLImageElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
+  const closeBtn = useRef<HTMLButtonElement>(null)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<{ dist: number; moved: boolean; startX: number; startY: number; lastTap: number }>({ dist: 0, moved: false, startX: 0, startY: 0, lastTap: 0 })
+
+  // Keep the picture inside the stage: no empty gaps while zoomed.
+  const clamp = useCallback((s: number, x: number, y: number) => {
+    const st = stage.current, im = img.current
+    if (!st || !im || s <= 1) return { s: Math.max(MIN, s), x: 0, y: 0 }
+    const w = im.offsetWidth * s, h = im.offsetHeight * s
+    const mx = Math.max(0, (w - st.clientWidth) / 2), my = Math.max(0, (h - st.clientHeight) / 2)
+    return { s, x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) }
+  }, [])
+
+  // Zoom so the point under (cx, cy) stays put.
+  const zoomAt = useCallback((next: number, cx?: number, cy?: number) => {
+    setView(v => {
+      const s = Math.max(MIN, Math.min(MAX, next))
+      const r = stage.current?.getBoundingClientRect()
+      if (!r) return v
+      const px = (cx ?? r.left + r.width / 2) - (r.left + r.width / 2)
+      const py = (cy ?? r.top + r.height / 2) - (r.top + r.height / 2)
+      const k = s / v.s
+      return clamp(s, px - (px - v.x) * k, py - (py - v.y) * k)
+    })
+  }, [clamp])
+
+  const reset = useCallback(() => setView({ s: 1, x: 0, y: 0 }), [])
+
+  // Show the (already cached) card thumbnail at once, swap in the full photo when it arrives.
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    reset(); setLoaded(false)
+    if (!imageUrl) return
+    setSrc(cardThumbnail(imageUrl))
+    let live = true
+    const full = new Image()
+    full.referrerPolicy = 'no-referrer'
+    full.onload = () => { if (live) { setSrc(imageUrl); setLoaded(true) } }
+    full.onerror = () => { if (live) setLoaded(true) }
+    full.src = imageUrl
+    return () => { live = false }
+  }, [imageUrl, reset])
 
   useEffect(() => {
     if (!imageUrl) return
-    const previousFocus = document.activeElement as HTMLElement | null
-    const previousOverflow = document.body.style.overflow
+    const prevFocus = document.activeElement as HTMLElement | null
+    const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    closeRef.current?.focus()
-    const trapFocus = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return
-      const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
-      const first = controls[0]
-      const last = controls[controls.length - 1]
-      if (!first || !last) return
-      if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current?.contains(document.activeElement))) {
-        event.preventDefault()
-        first.focus()
+    closeBtn.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      else if (e.key === '+' || e.key === '=') zoomAt(view.s * 1.5)
+      else if (e.key === '-' || e.key === '_') zoomAt(view.s / 1.5)
+      else if (e.key === '0') reset()
+      else if (e.key === 'Tab') {
+        const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') || [])
+        if (!items.length) return
+        const first = items[0], last = items[items.length - 1]
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
       }
     }
-    document.addEventListener('keydown', trapFocus)
+    window.addEventListener('keydown', onKey)
     return () => {
-      document.removeEventListener('keydown', trapFocus)
-      document.body.style.overflow = previousOverflow
-      if (previousFocus?.isConnected) previousFocus.focus()
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prevOverflow
+      if (prevFocus?.isConnected) prevFocus.focus()
     }
-  }, [imageUrl])
+  }, [imageUrl, onClose, zoomAt, reset, view.s])
 
-  // Reset zoom & position when image changes or opens
+  // Wheel needs a non-passive listener to stop the page from scrolling.
   useEffect(() => {
-    setScale(1)
-    setPosition({ x: 0, y: 0 })
-    setIsDragging(false)
-  }, [imageUrl])
-
-  // Keyboard navigation (ESC to close, + / - to zoom, 0 to reset)
-  useEffect(() => {
-    if (!imageUrl) return
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      else if (e.key === '+' || e.key === '=') handleZoomIn()
-      else if (e.key === '-' || e.key === '_') handleZoomOut()
-      else if (e.key === '0') handleReset()
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [imageUrl, scale])
-
-  const handleZoomIn = useCallback(() => {
-    setScale(prev => Math.min(prev + 0.75, 4))
-  }, [])
-
-  const handleZoomOut = useCallback(() => {
-    setScale(prev => {
-      const next = Math.max(prev - 0.75, 1)
-      if (next === 1) setPosition({ x: 0, y: 0 })
-      return next
-    })
-  }, [])
-
-  const handleReset = useCallback(() => {
-    setScale(1)
-    setPosition({ x: 0, y: 0 })
-  }, [])
-
-  // Single Click / Single Tap Zoom
-  const handleImageClick = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    // إذا كان المستخدم يسحب الصورة، لا ننفذ نقرة التكبير
-    if (hasDragged.current) return
-
-    // نقرة واحدة للتكبير المباشر
-    if (scale === 1) {
-      setScale(2.5)
-    } else if (scale < 3.5) {
-      setScale(3.5)
-    } else {
-      handleReset()
-    }
-  }
-
-  // Mouse wheel zoom
-  const handleWheel = useCallback((e: React.WheelEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.deltaY < 0) {
-      setScale(prev => Math.min(prev + 0.35, 4))
-    } else {
-      setScale(prev => {
-        const next = Math.max(prev - 0.35, 1)
-        if (next === 1) setPosition({ x: 0, y: 0 })
-        return next
-      })
-    }
-  }, [])
-
-  // Pointer / Mouse / Single-Touch Dragging
-  const handlePointerDown = (e: React.PointerEvent) => {
-    pointerDownPos.current = { x: e.clientX, y: e.clientY }
-    hasDragged.current = false
-
-    if (scale > 1) {
+    const el = stage.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      e.stopPropagation()
-      setIsDragging(true)
-      setDragStart({
-        x: e.clientX - position.x,
-        y: e.clientY - position.y
-      })
-      ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
-    }
-  }
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    const dist = Math.hypot(e.clientX - pointerDownPos.current.x, e.clientY - pointerDownPos.current.y)
-    if (dist > 6) {
-      hasDragged.current = true
-    }
-
-    if (!isDragging || scale <= 1) return
-    e.preventDefault()
-    e.stopPropagation()
-    
-    // Calculate new position with bounds
-    const maxPanX = (window.innerWidth * (scale - 0.7)) / 2
-    const maxPanY = (window.innerHeight * (scale - 0.7)) / 2
-
-    const newX = Math.max(-maxPanX, Math.min(maxPanX, e.clientX - dragStart.x))
-    const newY = Math.max(-maxPanY, Math.min(maxPanY, e.clientY - dragStart.y))
-
-    setPosition({ x: newX, y: newY })
-  }
-
-  const handlePointerUp = (e: React.PointerEvent) => {
-    if (isDragging) {
-      setIsDragging(false)
-      try {
-        ;(e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
-      } catch (_) {}
-    }
-  }
-
-  // 2-Finger Pinch to Zoom for Touch Devices
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length === 2) {
-      const dist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      )
-      lastTouchDistanceRef.current = dist
-    }
-  }
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (e.touches.length === 2 && lastTouchDistanceRef.current !== null) {
-      e.preventDefault()
-      const dist = Math.hypot(
-        e.touches[0].clientX - e.touches[1].clientX,
-        e.touches[0].clientY - e.touches[1].clientY
-      )
-      const factor = dist / lastTouchDistanceRef.current
-      lastTouchDistanceRef.current = dist
-
-      setScale(prev => {
-        const next = Math.max(1, Math.min(4, prev * factor))
-        if (next === 1) setPosition({ x: 0, y: 0 })
-        return next
+      setAnimate(false)
+      setView(v => {
+        const s = Math.max(MIN, Math.min(MAX, v.s * Math.exp(-e.deltaY * 0.0022)))
+        const r = el.getBoundingClientRect()
+        const px = e.clientX - (r.left + r.width / 2), py = e.clientY - (r.top + r.height / 2)
+        const k = s / v.s
+        return clamp(s, px - (px - v.x) * k, py - (py - v.y) * k)
       })
     }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [imageUrl, clamp])
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    stage.current?.setPointerCapture(e.pointerId)
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const g = gesture.current
+    g.moved = false; g.startX = e.clientX; g.startY = e.clientY
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()]
+      g.dist = Math.hypot(a.x - b.x, a.y - b.y)
+    }
+    setAnimate(false)
   }
 
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (e.touches.length < 2) {
-      lastTouchDistanceRef.current = null
+  const onPointerMove = (e: React.PointerEvent) => {
+    const prev = pointers.current.get(e.pointerId)
+    if (!prev) return
+    const cur = { x: e.clientX, y: e.clientY }
+    pointers.current.set(e.pointerId, cur)
+    const g = gesture.current
+    if (Math.hypot(cur.x - g.startX, cur.y - g.startY) > 5) g.moved = true
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()]
+      const dist = Math.hypot(a.x - b.x, a.y - b.y)
+      if (g.dist) zoomAt(view.s * (dist / g.dist), (a.x + b.x) / 2, (a.y + b.y) / 2)
+      g.dist = dist
+    } else if (view.s > 1) {
+      setView(v => clamp(v.s, v.x + cur.x - prev.x, v.y + cur.y - prev.y))
+    }
+  }
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const had = pointers.current.delete(e.pointerId)
+    if (pointers.current.size < 2) gesture.current.dist = 0
+    if (!had || pointers.current.size) return
+    setAnimate(true)
+    const g = gesture.current
+    if (g.moved) return
+    const onImage = (e.target as HTMLElement) === img.current
+    const now = Date.now()
+    const double = now - g.lastTap < 300
+    g.lastTap = now
+    if (onImage || double) {
+      if (view.s > 1.05) reset()
+      else zoomAt(2.5, e.clientX, e.clientY)
+    } else if (view.s <= 1.05) {
+      onClose()
     }
   }
 
   if (!imageUrl) return null
+  const pct = Math.round(view.s * 100)
+  const zoomed = view.s > 1.05
 
-  return (
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label="معاينة صورة اللوحة"
-      className="fixed inset-0 bg-black/95 z-[1000002] backdrop-blur-xl flex items-center justify-center p-2 select-none animate-fade-in"
-      style={{ touchAction: 'none' }}
-      onClick={() => {
-        if (scale > 1) {
-          handleReset()
-        } else {
-          onClose()
-        }
-      }}
-      onWheel={handleWheel}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={handleTouchEnd}
-    >
-      {/* Top Floating Controls */}
-      <div
-        className="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-1.5 sm:gap-2 bg-slate-950/90 border border-primary/40 rounded-full px-3 py-1.5 sm:px-4 sm:py-2 shadow-2xl backdrop-blur-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Zoom In */}
-        <button
-          type="button"
-          onClick={handleZoomIn}
-          disabled={scale >= 4}
-          className="w-8 h-8 rounded-full bg-primary/10 hover:bg-primary/25 active:scale-95 text-primary border border-primary/30 flex items-center justify-center transition-all disabled:opacity-40"
-          title="تكبير (+)"
-          aria-label="تكبير الصورة"
-        >
-          <ZoomIn className="w-4 h-4" />
-        </button>
+  return createPortal(
+    <div ref={dialog} className="ivx" role="dialog" aria-modal="true" aria-label={ar ? 'معاينة صورة اللوحة' : 'Billboard photo'} dir={ar ? 'rtl' : 'ltr'}>
+      <img className="ivx-ambient" src={src || imageUrl} alt="" aria-hidden="true" referrerPolicy="no-referrer" />
 
-        {/* Zoom Percentage / Reset */}
-        <button
-          type="button"
-          onClick={handleReset}
-          className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-black text-white hover:text-primary transition-all font-mono active:scale-95 flex items-center gap-1"
-          title="إعادة التعيين إلى 100%"
-          aria-label="إعادة حجم الصورة إلى 100%"
-        >
-          <span>{Math.round(scale * 100)}%</span>
-          {scale > 1 && <RotateCcw className="w-3 h-3 text-primary animate-spin-once" />}
-        </button>
-
-        {/* Zoom Out */}
-        <button
-          type="button"
-          onClick={handleZoomOut}
-          disabled={scale <= 1}
-          className="w-8 h-8 rounded-full bg-primary/10 hover:bg-primary/25 active:scale-95 text-primary border border-primary/30 flex items-center justify-center transition-all disabled:opacity-40"
-          title="تصغير (-)"
-          aria-label="تصغير الصورة"
-        >
-          <ZoomOut className="w-4 h-4" />
-        </button>
-
-        <div className="w-px h-5 bg-slate-700 mx-0.5 sm:mx-1" />
-
-        {/* Close Button */}
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          className="w-8 h-8 rounded-full bg-destructive/20 hover:bg-destructive active:scale-95 text-white border border-destructive/40 flex items-center justify-center transition-all shadow-lg"
-          title="إغلاق (ESC)"
-          aria-label="إغلاق معاينة الصورة"
-        >
-          <X className="w-4 h-4 stroke-[3]" />
-        </button>
-      </div>
-
-      {/* Main Image Stage */}
-      <div
-        ref={containerRef}
-        className="w-full h-full flex items-center justify-center overflow-hidden cursor-default"
-        onClick={(e) => {
-          if (e.target === containerRef.current) {
-            onClose()
-          }
-        }}
-      >
-        <div
-          className="relative max-w-[94vw] max-h-[85vh] flex items-center justify-center transition-transform"
-          style={{
-            transform: `translate3d(${position.x}px, ${position.y}px, 0) scale(${scale})`,
-            transformOrigin: 'center center',
-            transition: isDragging ? 'none' : 'transform 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
-            cursor: scale > 1 ? (isDragging ? 'grabbing' : 'grab') : 'zoom-in',
-            touchAction: 'none',
-          }}
-          onClick={handleImageClick}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-        >
-          <img
-            src={imageUrl}
-            alt="معاينة اللوحة بدقة عالية"
-            draggable={false}
-            className="max-w-[92vw] max-h-[82vh] w-auto h-auto object-contain rounded-2xl border-2 border-primary/40 shadow-[0_25px_80px_rgba(0,0,0,0.95)] pointer-events-auto select-none"
-            referrerPolicy="no-referrer"
-            onError={handleImageFallback}
-          />
+      <header className="ivx-top">
+        <div className="ivx-info">
+          {info?.title && <strong>{info.title}</strong>}
+          {(info?.place || info?.size || info?.code) && (
+            <span>
+              {info.place && <><MapPin size={13} aria-hidden="true" />{info.place}</>}
+              {info.size && <bdi className="ivx-size">{info.size}</bdi>}
+              {info.code && <bdi className="ivx-code">{info.code}</bdi>}
+            </span>
+          )}
         </div>
+        <button ref={closeBtn} type="button" className="ivx-icon" onClick={onClose} aria-label={ar ? 'إغلاق' : 'Close'} title={ar ? 'إغلاق (Esc)' : 'Close (Esc)'}>
+          <X size={20} />
+        </button>
+      </header>
+
+      <div
+        ref={stage}
+        className={'ivx-stage' + (zoomed ? ' is-zoomed' : '')}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        {!loaded && <Loader2 className="ivx-spin" size={30} aria-hidden="true" />}
+        <img
+          ref={img}
+          src={src || imageUrl}
+          alt={info?.title || (ar ? 'صورة اللوحة' : 'Billboard photo')}
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={e => { handleImageFallback(e); setLoaded(true) }}
+          className={'ivx-img' + (loaded ? ' is-loaded' : '')}
+          style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})`, transition: animate ? undefined : 'none' }}
+        />
       </div>
 
-      {/* Dynamic Floating Helper Pill */}
-      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white/85 bg-slate-950/85 border border-slate-700/60 px-4 py-1.5 rounded-full backdrop-blur-md pointer-events-none z-50 shadow-2xl flex items-center gap-2">
-        {scale > 1 ? (
-          <>
-            <Move className="w-3.5 h-3.5 text-primary animate-pulse" />
-            <span>اسحب للتنقل في تفاصيل اللوحة • انقر على الصورة للتصغير</span>
-          </>
-        ) : (
-          <>
-            <Maximize className="w-3.5 h-3.5 text-primary" />
-            <span>انقر على الصورة أو زر (+) للتكبير الفوري</span>
-          </>
+      <footer className="ivx-bottom">
+        <div className="ivx-zoom" role="group" aria-label={ar ? 'التكبير' : 'Zoom'}>
+          <button type="button" className="ivx-icon" onClick={() => zoomAt(view.s / 1.5)} disabled={!zoomed} aria-label={ar ? 'تصغير' : 'Zoom out'}><Minus size={18} /></button>
+          <button type="button" className="ivx-pct" onClick={reset} disabled={!zoomed} title={ar ? 'ملاءمة الشاشة (0)' : 'Fit to screen (0)'}>
+            {zoomed ? <bdi>{pct}%</bdi> : <><Maximize2 size={14} aria-hidden="true" />{ar ? 'ملاءمة' : 'Fit'}</>}
+          </button>
+          <button type="button" className="ivx-icon" onClick={() => zoomAt(view.s * 1.5)} disabled={view.s >= MAX} aria-label={ar ? 'تكبير' : 'Zoom in'}><Plus size={18} /></button>
+        </div>
+        {info && onToggleSelection && (
+          <button type="button" className={'ivx-add' + (isSelected ? ' is-on' : '')} aria-pressed={!!isSelected} onClick={() => onToggleSelection(info.id)}>
+            {isSelected ? <Check size={17} /> : <Plus size={17} />}
+            {isSelected ? (ar ? 'ضمن حملتك' : 'In your campaign') : (ar ? 'أضف للحملة' : 'Add to campaign')}
+          </button>
         )}
-      </div>
-    </div>
+      </footer>
+      <p className="ivx-hint" aria-hidden="true">{zoomed ? (ar ? 'اسحب للتنقل · انقر للعودة' : 'Drag to pan · tap to fit') : (ar ? 'انقر على الصورة للتكبير' : 'Tap the photo to zoom')}</p>
+    </div>,
+    document.body,
   )
 }

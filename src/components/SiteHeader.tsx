@@ -15,8 +15,11 @@ export default function SiteHeader({ theme, toggleTheme, onShowMap }: SiteHeader
   const [isScrolled, setIsScrolled] = useState(false)
 
   useEffect(() => {
+    // Two thresholds (on past 48px, off under 8px) so small scroll changes near the top
+    // can't flip the header back and forth.
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20)
+      const y = window.scrollY
+      setIsScrolled(prev => (prev ? y > 8 : y > 48))
     }
     window.addEventListener("scroll", handleScroll, { passive: true })
     handleScroll()

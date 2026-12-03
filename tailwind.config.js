@@ -2,7 +2,8 @@
 import defaultTheme from 'tailwindcss/defaultTheme'
 
 export default {
-  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  // relative: المسارات تُحسب من مكان هذا الملف وليس من مجلد التشغيل، حتى لا تختفي الأنماط
+  content: { relative: true, files: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'] },
   theme: {
     extend: {
       fontFamily: {

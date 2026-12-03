@@ -1,4 +1,4 @@
-import { Navigation, Check, Plus, Ruler, Layers, Copy, Award } from "lucide-react"
+import { Navigation, Check, Plus, Ruler, Layers, Copy, Award, MapPin } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Billboard } from "@/types"
@@ -39,6 +39,18 @@ export default function BillboardCard({
   const { t, i18n } = useTranslation()
   const ar = i18n.language.startsWith('ar')
   const [copied, setCopied] = useState(false)
+  // Photos close to the frame's shape fill it (tiny crop, biased upward where the billboard
+  // usually is); very wide or square photos are shown whole over a blurred fill of themselves.
+  const [fit, setFit] = useState<'cover' | 'contain'>('cover')
+  const fullImage = useRef<HTMLImageElement>(null)
+  const chooseFit = () => {
+    const img = fullImage.current
+    const frame = img?.parentElement
+    if (!img || !frame || !img.naturalWidth || !frame.clientHeight) return
+    const diff = Math.abs(Math.log((img.naturalWidth / img.naturalHeight) / (frame.clientWidth / frame.clientHeight)))
+    setFit(diff < Math.log(1.2) ? 'cover' : 'contain')
+  }
+  useEffect(() => { if (fullImage.current?.complete) chooseFit() }, [billboard.imageUrl])
   const copyTimer = useRef<ReturnType<typeof setTimeout>>()
 
   useEffect(() => () => clearTimeout(copyTimer.current), [])
@@ -82,15 +94,28 @@ export default function BillboardCard({
       className={'catalog-card' + (isSelected ? ' is-selected' : '') + (displayMode === 'compact' ? ' is-compact' : '')}
       dir={ar ? 'rtl' : 'ltr'}
     >
-      {/* Media with Badges & Controls Overlaid at the Top */}
+      {/* Photo is left completely clear */}
       <div className="catalog-card-media">
         <button
           type="button"
-          className="catalog-image-button"
+          className={"catalog-image-button fit-" + fit}
           onClick={() => onViewImage(billboard.imageUrl || BILLBOARD_PLACEHOLDER)}
           aria-label={(ar ? 'معاينة صورة اللوحة ' : 'Preview billboard ') + (billboard.name || location)}
         >
+          {fit === 'contain' && (
+            <img
+              className="catalog-image-backdrop"
+              src={cardThumbnail(billboard.imageUrl || BILLBOARD_PLACEHOLDER)}
+              referrerPolicy="no-referrer"
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+            />
+          )}
           <img
+            ref={fullImage}
+            onLoad={chooseFit}
+            className="catalog-image-full"
             src={cardThumbnail(billboard.imageUrl || BILLBOARD_PLACEHOLDER)}
             referrerPolicy="no-referrer"
             alt={location}
@@ -98,35 +123,16 @@ export default function BillboardCard({
             decoding="async"
             onError={handleImageFallback}
           />
-          <div className="card-image-gradient-top" />
-          <div className="card-image-gradient-bottom" />
         </button>
+      </div>
 
-        {/* Top Overlay: Availability + Size on Start side, Quick Selection on End side */}
-        <div className="card-top-overlay">
-          <div className="card-badges-group">
-            <span className={'catalog-status status-' + status}>
-              <span />
-              {statusLabel}
-            </span>
-            {billboard.size && (
-              <button
-                type="button"
-                className="card-badge card-badge-size"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onFilterBySize?.(billboard.size)
-                }}
-                disabled={!onFilterBySize}
-                title={t('card.filter_by_size', { size: billboard.size })}
-              >
-                <Ruler size={13} />
-                <bdi>{billboard.size}</bdi>
-              </button>
-            )}
-          </div>
-
-          {/* Quick Selection Button */}
+      <div className="catalog-card-body">
+        {/* Status and shortlist live in the body so the photo stays fully visible */}
+        <div className="card-head-row">
+          <span className={'catalog-status status-' + status}>
+            <span />
+            {statusLabel}
+          </span>
           <button
             type="button"
             className={'card-select-btn' + (isSelected ? ' is-selected' : '')}
@@ -138,71 +144,58 @@ export default function BillboardCard({
             title={isSelected ? (ar ? 'إلغاء التحديد من الحملة' : 'Remove from campaign') : (ar ? 'أضف اللوحة إلى الحملة' : 'Add to campaign')}
           >
             {isSelected ? <Check size={14} className="stroke-[2.5]" /> : <Plus size={14} className="stroke-[2.5]" />}
-            <span>{isSelected ? (ar ? 'تم التحديد' : 'Selected') : (ar ? 'أضف للحملة' : 'Shortlist')}</span>
+            <span>{isSelected ? (ar ? 'في حملتك' : 'In campaign') : (ar ? 'أضف للحملة' : 'Shortlist')}</span>
           </button>
         </div>
 
-        {/* Bottom Overlay on Image: Type & Faces on Start side, Code on End side */}
-        <div className="card-bottom-overlay">
-          {(billboard.billboardType?.trim() || billboard.facesCount?.trim()) ? (
-            <div className="card-badge card-badge-specs">
-              {billboard.billboardType?.trim() && (
-                <button
-                  type="button"
-                  className="hover:underline flex items-center gap-1"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onFilterByType?.(billboard.billboardType)
-                  }}
-                  disabled={!onFilterByType}
-                  title={ar ? `تصفية حسب: ${billboard.billboardType}` : `Filter by: ${billboard.billboardType}`}
-                >
-                  <Layers size={13} />
-                  <span>{billboard.billboardType}</span>
-                </button>
-              )}
-              {billboard.billboardType?.trim() && billboard.facesCount?.trim() && (
-                <span className="opacity-40">·</span>
-              )}
-              {billboard.facesCount?.trim() && (
-                <span>{billboard.facesCount}</span>
-              )}
-            </div>
-          ) : <div />}
-
-
-          {/* Billboard Code with Instant Copy */}
-          <button
-            type="button"
-            className="card-code-btn"
-            onClick={copyCode}
-            title={copied ? (ar ? 'تم النسخ!' : 'Copied!') : (ar ? 'نسخ كود اللوحة' : 'Copy billboard code')}
-          >
-            <bdi>{billboard.name || billboard.id}</bdi>
-            {copied ? <Check size={12} className="text-emerald-400 stroke-[2.5]" /> : <Copy size={12} className="opacity-70" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Streamlined Card Body */}
-      <div className="catalog-card-body">
-        {level && (
-          <div className="catalog-level-row">
-            <button
-              type="button"
-              className="catalog-level"
-              onClick={() => onFilterByLevel?.(level)}
-              disabled={!onFilterByLevel}
-              title={t('card.level_title', { level })}
-            >
-              <Award size={13} aria-hidden="true" />
-              <span>{t('card.level', { level })}</span>
-            </button>
+        {(billboard.size || level || billboard.billboardType?.trim() || billboard.facesCount?.trim()) && (
+          <div className="card-specs">
+            {billboard.size && (
+              <button
+                type="button"
+                className="card-spec card-spec-size"
+                onClick={() => onFilterBySize?.(billboard.size)}
+                disabled={!onFilterBySize}
+                title={t('card.filter_by_size', { size: billboard.size })}
+              >
+                <Ruler size={13} aria-hidden="true" />
+                <bdi>{billboard.size}</bdi>
+              </button>
+            )}
+            {level && (
+              <button
+                type="button"
+                className="card-spec card-spec-level"
+                onClick={() => onFilterByLevel?.(level)}
+                disabled={!onFilterByLevel}
+                title={t('card.level_title', { level })}
+              >
+                <Award size={13} aria-hidden="true" />
+                <span>{t('card.level', { level })}</span>
+              </button>
+            )}
+            {billboard.billboardType?.trim() && (
+              <button
+                type="button"
+                className="card-spec"
+                onClick={() => onFilterByType?.(billboard.billboardType)}
+                disabled={!onFilterByType}
+                title={ar ? `تصفية حسب: ${billboard.billboardType}` : `Filter by: ${billboard.billboardType}`}
+              >
+                <Layers size={13} aria-hidden="true" />
+                <span>{billboard.billboardType}</span>
+              </button>
+            )}
+            {billboard.facesCount?.trim() && (
+              <span className="card-spec card-spec-plain">{billboard.facesCount}</span>
+            )}
           </div>
         )}
+
         <h3 title={location}>{location}</h3>
 
         <div className="catalog-location" aria-label={ar ? 'المنطقة والبلدية والمدينة' : 'Area, municipality and city'}>
+          <MapPin size={13} aria-hidden="true" />
           {[
             { value: billboard.area, label: ar ? 'المنطقة' : 'Area', handler: onFilterByArea },
             { value: billboard.municipality, label: ar ? 'البلدية' : 'Municipality', handler: onFilterByMunicipality },
@@ -214,8 +207,17 @@ export default function BillboardCard({
             </button>
           ))}
         </div>
-        {/* Single Focused Action */}
+
         <div className="catalog-card-actions">
+          <button
+            type="button"
+            className="card-code-btn"
+            onClick={copyCode}
+            title={copied ? (ar ? 'تم النسخ!' : 'Copied!') : (ar ? 'نسخ كود اللوحة' : 'Copy billboard code')}
+          >
+            <bdi>{billboard.name || billboard.id}</bdi>
+            {copied ? <Check size={13} className="stroke-[2.5]" /> : <Copy size={13} />}
+          </button>
           <button
             type="button"
             className="brand-button brand-button-map"
@@ -223,7 +225,7 @@ export default function BillboardCard({
             title={ar ? 'عرض تفاصيل وموقع اللوحة على الخريطة' : 'View on map'}
           >
             <Navigation size={15} />
-            <span>{ar ? 'الموقع على الخريطة' : 'Location on Map'}</span>
+            <span>{ar ? 'على الخريطة' : 'On map'}</span>
           </button>
         </div>
       </div>

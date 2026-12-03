@@ -6,6 +6,7 @@ import type { PricingOptions } from '@/components/PrintDialog'
 import { escapeHtml } from '@/utils/escapeHtml'
 import { formatExpiryDate } from '@/utils/dateUtils'
 import { calculateDiscountedPrice, formatPrice, getPrice, RENTAL_PERIODS } from './pricingService'
+import { inlineSvg } from '@/utils/inlineSvg'
 
 interface CardPrintOptions {
   includeLogo: boolean
@@ -41,6 +42,9 @@ export async function buildBillboardCardsHTML(billboards: Billboard[], options: 
   const text = (arabic: string, english: string) => ar ? arabic : english
   const safe = (value: unknown) => escapeHtml(String(value ?? ''))
   const asset = (path: string) => safe(new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href)
+  const svgPaths = ['billboard-print-with-logo.svg', 'billboard-print-without-logo.svg', 'new-logo-laigt.svg']
+  const inlined = options.thumbnail ? new Map(await Promise.all(svgPaths.map(async p => [p, await inlineSvg(new URL(`${import.meta.env.BASE_URL}${p}`, document.baseURI).href)] as const))) : null
+  const art = (path: string) => inlined?.has(path) ? safe(inlined.get(path)) : asset(path)
   const safeUrl = (value: string) => {
     try {
       const url = new URL(value, document.baseURI)
@@ -72,10 +76,10 @@ export async function buildBillboardCardsHTML(billboards: Billboard[], options: 
     const discounted = calculateDiscountedPrice(price, discount.type, discount.value)
     const field = (label: string, value: string, ltr = false) => `<div class="spec"><small>${safe(label)}</small><strong${ltr ? ' dir="ltr"' : ''}>${safe(value || '—')}</strong></div>`
     pages.push(`<section class="page reference-template">
-      <img class="reference-background" src="${asset(includeLogo ? 'billboard-print-with-logo.svg' : 'billboard-print-without-logo.svg')}" alt="" />
-      <header>${includeLogo ? `<img src="${asset('new-logo-laigt.svg')}" alt="${safe(text('الفارس الذهبي', 'Al Fares Al Dahabi'))}" />` : ''}<div class="report-title"><strong>${text('بطاقة موقع إعلاني', 'BILLBOARD PRESENTATION')}</strong><span>${text('الفارس الذهبي للدعاية والإعلان', 'Al Fares Al Dahabi Advertising')}</span></div></header>
+      <img class="reference-background" src="${art(includeLogo ? 'billboard-print-with-logo.svg' : 'billboard-print-without-logo.svg')}" alt="" />
+      <header>${includeLogo ? `<img src="${art('new-logo-laigt.svg')}" alt="${safe(text('الفارس الذهبي', 'Al Fares Al Dahabi'))}" />` : ''}<div class="report-title"><strong>${text('بطاقة موقع إعلاني', 'BILLBOARD PRESENTATION')}</strong><span>${text('الفارس الذهبي للدعاية والإعلان', 'Al Fares Al Dahabi Advertising')}</span></div></header>
       <div class="heading"><div><small>${text('اسم اللوحة / الكود', 'Board name / code')}</small><h1 dir="ltr">${safe(board.name || board.id)}</h1></div><span class="status">${safe(board.status || '—')}</span></div>
-      <div class="specs">${field(text('المقاس', 'Size'), board.size, true)}${field(text('نوع اللوحة', 'Type'), board.billboardType)}${field(text('عدد الأوجه', 'Faces'), board.facesCount)}${field(text('الفئة', 'Level'), board.level || '—', true)}</div>
+      <div class="specs">${field(text('المقاس', 'Size'), board.size, true)}${field(text('نوع اللوحة', 'Type'), board.billboardType)}${field(text('عدد الأوجه', 'Faces'), board.facesCount)}${board.level ? field(text('الفئة', 'Level'), board.level, true) : ''}</div>
       ${includeImages ? `<div class="photo">${imageUrl ? `<img src="${safe(imageUrl)}" alt="${safe(board.name)}"${photoStyle} /><span class="image-error" hidden>${text('تعذر تحميل صورة اللوحة', 'Board photo could not be loaded')}</span>` : `<span>${text('صورة اللوحة غير متوفرة', 'Board photo unavailable')}</span>`}</div>` : ''}
       <div class="location"><div><small>${text('الموقع', 'Location')}</small><h2>${safe(board.location || board.landmark || '—')}</h2><p>${safe([...new Set([board.city, board.municipality, board.area].filter(Boolean))].join(' · '))}</p>${board.landmark && board.landmark !== board.location ? `<p>${safe(board.landmark)}</p>` : ''}${board.status !== 'متاح' && board.expiryDate ? `<p>${text('تاريخ انتهاء الحجز:', 'Booking ends:')} ${safe(formatExpiryDate(board.expiryDate))}</p>` : ''}</div>
       ${qr ? `<a class="map" href="${safe(mapUrl)}" target="_blank" rel="noopener noreferrer"><img src="${qr}" alt="QR"/><span>${text('امسح أو اضغط لفتح الموقع', 'Scan or click for location')}</span></a>` : `<span class="no-map">${text('الموقع الجغرافي غير متوفر', 'Map location unavailable')}</span>`}</div>

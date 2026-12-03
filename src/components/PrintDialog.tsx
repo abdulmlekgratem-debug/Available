@@ -1,14 +1,11 @@
 /**
- * مكون حوار الطباعة - Print Dialog Component
- * يتيح للمستخدم اختيار طباعة PDF بالشعار أو بدونه وبالصور أو بدونها مع خيارات الأسعار
+ * Print dialog: pick a layout, toggle what goes into the PDF, set prices, and see the page live.
  */
 
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo, useEffect, useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { createPortal } from "react-dom"
-import { FileDown, Image, ImageOff, Camera, CameraOff, DollarSign, Percent, Tag, Calculator } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Calculator, Camera, ChevronLeft, ChevronRight, FileDown, LayoutGrid, Loader2, Stamp, Table2, Tag, X } from "lucide-react"
 import { RENTAL_PERIODS, getPrice, formatPrice, calculateDiscountedPrice, calculateDiscountPercentage } from "@/services/pricingService"
 import { Billboard } from "@/types"
 import { printBillboardCards, buildBillboardCardsHTML } from "@/services/billboardCardPrint"
@@ -33,6 +30,19 @@ interface PrintDialogProps {
   allowCardLayout?: boolean
 }
 
+type Discounts = PricingOptions['discounts']
+
+function Toggle({ icon, title, hint, checked, onChange, disabled }: { icon: ReactNode; title: string; hint: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className={'pdx-toggle' + (checked ? ' is-on' : '')}>
+      <span className="pdx-toggle-icon" aria-hidden="true">{icon}</span>
+      <span className="pdx-toggle-text"><strong>{title}</strong><small>{hint}</small></span>
+      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
+      <span className="pdx-switch" aria-hidden="true" />
+    </label>
+  )
+}
+
 export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [], allowCardLayout = false }: PrintDialogProps) {
   const { t, i18n } = useTranslation()
   const ar = i18n.language.startsWith('ar')
@@ -46,93 +56,80 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
   const [includeImages, setIncludeImages] = useState(true)
   const [includePricing, setIncludePricing] = useState(false)
   const [selectedPeriod, setSelectedPeriod] = useState('monthly')
-  const [discounts, setDiscounts] = useState<{ [level: string]: { type: 'percentage' | 'fixed', value: number } }>({})
+  const [discounts, setDiscounts] = useState<Discounts>({})
+  const closeRef = useRef<HTMLButtonElement>(null)
 
-  const previewSize = allowCardLayout && layout === 'cards' ? 1 : 10
-  const previewCount = Math.ceil(billboards.length / previewSize)
-  const currentPreview = Math.min(previewIndex, Math.max(0, previewCount - 1))
+  const cards = allowCardLayout && layout === 'cards'
+  const previewSize = cards ? 1 : 10
+  const previewCount = Math.max(1, Math.ceil(billboards.length / previewSize))
+  const currentPreview = Math.min(previewIndex, previewCount - 1)
+
   useEffect(() => {
     if (!isOpen) return
     let cancelled = false
     setPreviewHTML('')
     setPreviewError(false)
     const pricing = { includePricing, period: selectedPeriod, discounts }
-    const request = allowCardLayout && layout === 'cards' && billboards.length ? buildBillboardCardsHTML([billboards[currentPreview]], {
-      includeLogo, includeImages, ar, thumbnail: true,
-      pricing,
-    }) : buildTablePreview(billboards.slice(currentPreview * previewSize, (currentPreview + 1) * previewSize), includeLogo, includeImages, pricing, currentPreview * previewSize)
+    const request = cards && billboards.length
+      ? buildBillboardCardsHTML([billboards[currentPreview]], { includeLogo, includeImages, ar, thumbnail: true, pricing })
+      : buildTablePreview(billboards.slice(currentPreview * previewSize, (currentPreview + 1) * previewSize), includeLogo, includeImages, pricing, currentPreview * previewSize)
     request.then(html => { if (!cancelled) setPreviewHTML(html) })
       .catch(() => { if (!cancelled) setPreviewError(true) })
     return () => { cancelled = true }
-  }, [isOpen, allowCardLayout, layout, billboards, currentPreview, previewSize, includeLogo, includeImages, includePricing, selectedPeriod, discounts, ar])
+  }, [isOpen, cards, billboards, currentPreview, previewSize, includeLogo, includeImages, includePricing, selectedPeriod, discounts, ar])
 
-  // استخراج الفئات الفريدة من اللوحات المحددة
+  useEffect(() => {
+    if (!isOpen) return
+    const prevFocus = document.activeElement as HTMLElement | null
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeRef.current?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !preparing) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prevOverflow
+      if (prevFocus?.isConnected) prevFocus.focus()
+    }
+  }, [isOpen, onClose, preparing])
+
   const uniqueLevels = useMemo(() => {
     const levels = new Set<string>()
-    billboards.forEach(billboard => {
-      const level = billboard.level?.toUpperCase() || 'A'
-      levels.add(level)
-    })
+    billboards.forEach(b => levels.add(b.level?.toUpperCase() || 'A'))
     return Array.from(levels).sort()
   }, [billboards])
 
-  // حساب ملخص الأسعار
   const pricingSummary = useMemo(() => {
     if (!includePricing || billboards.length === 0) return null
-
     const levelSummary: { [level: string]: { count: number, total: number, discounted: number } } = {}
     let grandTotal = 0
     let grandDiscounted = 0
-
-    billboards.forEach(billboard => {
-      const level = billboard.level?.toUpperCase() || 'A'
-      const price = getPrice(level, billboard.size, selectedPeriod, 'company')
-      
-      if (!levelSummary[level]) {
-        levelSummary[level] = { count: 0, total: 0, discounted: 0 }
-      }
-      
+    billboards.forEach(b => {
+      const level = b.level?.toUpperCase() || 'A'
+      const price = getPrice(level, b.size, selectedPeriod, 'company')
+      levelSummary[level] ??= { count: 0, total: 0, discounted: 0 }
       levelSummary[level].count++
       levelSummary[level].total += price
-      
-      const discount = discounts[level] || { type: 'percentage', value: 0 }
-      const discountedPrice = calculateDiscountedPrice(price, discount.type, discount.value)
-      levelSummary[level].discounted += discountedPrice
-      
+      const d = discounts[level] || { type: 'percentage', value: 0 }
+      const discounted = calculateDiscountedPrice(price, d.type, d.value)
+      levelSummary[level].discounted += discounted
       grandTotal += price
-      grandDiscounted += discountedPrice
+      grandDiscounted += discounted
     })
-
-    const totalDiscountPercentage = calculateDiscountPercentage(grandTotal, grandDiscounted)
-
-    return { levelSummary, grandTotal, grandDiscounted, totalDiscountPercentage }
+    return { levelSummary, grandTotal, grandDiscounted, totalDiscountPercentage: calculateDiscountPercentage(grandTotal, grandDiscounted) }
   }, [billboards, includePricing, selectedPeriod, discounts])
 
-  const handleDiscountChange = (level: string, field: 'type' | 'value', value: string | number) => {
-    setDiscounts(prev => ({
-      ...prev,
-      [level]: {
-        type: prev[level]?.type || 'percentage',
-        value: prev[level]?.value || 0,
-        [field]: field === 'value' ? Number(value) || 0 : value
-      }
-    }))
+  const setDiscount = (level: string, patch: Partial<Discounts[string]>) => {
+    setDiscounts(prev => ({ ...prev, [level]: { type: prev[level]?.type || 'percentage', value: prev[level]?.value || 0, ...patch } }))
   }
 
   const handlePrint = async () => {
-    const pricingOptions: PricingOptions = {
-      includePricing,
-      period: selectedPeriod,
-      discounts
-    }
+    const pricingOptions: PricingOptions = { includePricing, period: selectedPeriod, discounts }
     setPrintError('')
     setPreparing(true)
     try {
-      if (allowCardLayout && layout === 'cards') {
-        await printBillboardCards(billboards, { includeLogo, includeImages, pricing: pricingOptions, ar })
-      } else {
-        await onPrint(includeLogo, includeImages, pricingOptions)
-      }
+      if (cards) await printBillboardCards(billboards, { includeLogo, includeImages, pricing: pricingOptions, ar })
+      else await onPrint(includeLogo, includeImages, pricingOptions)
       onClose()
     } catch (error) {
       setPrintError(error instanceof Error ? error.message : (ar ? 'تعذر تجهيز الطباعة، حاول مجددًا.' : 'Unable to prepare printing. Please retry.'))
@@ -143,318 +140,126 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
 
   if (!isOpen) return null
 
+  const n = billboards.length
+  const boardsLabel = ar ? (n === 1 ? 'لوحة واحدة' : n === 2 ? 'لوحتان' : n <= 10 ? `${n} لوحات` : `${n} لوحة`) : `${n} billboard${n === 1 ? '' : 's'}`
+  const pagesNote = cards ? (ar ? `${n} صفحة · صفحة لكل لوحة` : `${n} pages · one per board`) : (ar ? 'جدول · يُقسّم على الصفحات تلقائيًا' : 'Table · paginated automatically')
+  const Prev = ar ? ChevronRight : ChevronLeft
+  const Next = ar ? ChevronLeft : ChevronRight
+
   const dialogContent = (
-    <div
-      className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-[1000001] overflow-y-auto"
-      onClick={onClose}
-    >
-      <div
-        className="bg-card border border-border rounded-lg p-4 sm:p-6 w-full gold-border-glow my-4 max-h-[90dvh] overflow-y-auto max-w-5xl grid grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] gap-6"
-        dir={ar ? 'rtl' : 'ltr'}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {(
-          <aside className="md:sticky md:top-0 self-start rounded-xl border border-border bg-secondary/30 p-3" aria-label={ar ? 'معاينة الطباعة' : 'Print preview'}>
-            <p className="font-bold text-sm mb-3">{ar ? 'معاينة الصفحة' : 'Page preview'}</p>
-            <div className="mx-auto w-full max-w-[280px] aspect-[210/297] bg-white rounded shadow-sm overflow-hidden">
-              {previewHTML ? <iframe title={ar ? 'معاينة صفحة اللوحة' : 'Billboard page preview'} srcDoc={previewHTML} sandbox="" className="w-full h-full border-0 pointer-events-none" /> : <p role="status" className="p-4 text-sm text-gray-700">{previewError ? (ar ? 'تعذرت المعاينة؛ يمكنك متابعة الطباعة.' : 'Preview unavailable. You can still print.') : (ar ? 'جارٍ تجهيز المعاينة…' : 'Loading preview…')}</p>}
-            </div>
-            <div className="flex items-center justify-between gap-2 mt-3">
-              <Button variant="outline" className="min-h-11" disabled={currentPreview === 0} onClick={() => setPreviewIndex(currentPreview - 1)}>{ar ? 'السابق' : 'Previous'}</Button>
-              <span className="text-xs" aria-live="polite">{billboards.length ? currentPreview + 1 : 0} / {previewCount}</span>
-              <Button variant="outline" className="min-h-11" disabled={currentPreview >= previewCount - 1} onClick={() => setPreviewIndex(currentPreview + 1)}>{ar ? 'التالي' : 'Next'}</Button>
-            </div>
-            {previewSize > 1 && <p className="text-xs text-muted-foreground mt-2">{ar ? 'معاينة مصغّرة: حتى 10 لوحات في العرض. يتحدد تقسيم صفحات الطباعة تلقائيًا.' : 'Thumbnail: up to 10 boards per view. Printed pagination is automatic.'}</p>}
-          </aside>
-        )}
-        <div className="min-w-0">
-        <h3 className="text-2xl font-black text-foreground mb-6 text-center">
-          {t('dialog.print_title')}
-        </h3>
+    <div className="pdx-backdrop" onClick={() => !preparing && onClose()}>
+      <div className="pdx" role="dialog" aria-modal="true" aria-labelledby="pdx-title" dir={ar ? 'rtl' : 'ltr'} onClick={e => e.stopPropagation()}>
+        <header className="pdx-head">
+          <div>
+            <h3 id="pdx-title">{ar ? 'تصدير التقرير' : 'Export report'}</h3>
+            <p>{boardsLabel} {ar ? 'مختارة' : 'selected'} · PDF</p>
+          </div>
+          <button ref={closeRef} type="button" className="pdx-close" onClick={onClose} disabled={preparing} aria-label={t('dialog.cancel')}><X size={20} /></button>
+        </header>
 
-        {allowCardLayout && (
-          <fieldset className="mb-5" disabled={preparing}>
-            <legend className="text-sm font-bold mb-2">{ar ? 'تنسيق الطباعة' : 'Print layout'}</legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {(['table', 'cards'] as const).map(option => (
-                <label key={option} className={`p-3 rounded-md border-2 cursor-pointer ${layout === option ? 'border-primary bg-primary/10' : 'border-border'}`}>
-                  <span className="flex items-center gap-2 font-bold">
-                    <input type="radio" name="print-layout" value={option} checked={layout === option} onChange={() => setLayout(option)} />
-                    {option === 'table' ? (ar ? 'الجدول الحالي' : 'Table') : (ar ? 'بطاقات عرض اللوحات — جديد' : 'Presentation cards — new')}
-                  </span>
-                  <span className="block text-xs text-muted-foreground mt-2">
-                    {option === 'table' ? (ar ? 'قائمة مختصرة للمقارنة بين اللوحات.' : 'A compact list for comparing boards.') : (ar ? 'صفحة A4 بصورة كبيرة، المواصفات ورمز الموقع.' : 'An A4 page with a large photo, specifications and location QR.')}
-                  </span>
-                </label>
-              ))}
+        <div className="pdx-body">
+          <section className="pdx-preview" aria-label={ar ? 'معاينة الصفحة' : 'Page preview'}>
+            <div className="pdx-paper">
+              {previewHTML
+                ? <iframe title={ar ? 'معاينة الصفحة' : 'Page preview'} srcDoc={previewHTML} sandbox="" />
+                : <div role="status" className="pdx-paper-status">{previewError ? (ar ? 'تعذرت المعاينة، ويمكنك متابعة التصدير.' : 'Preview unavailable. You can still export.') : <Loader2 className="pdx-spin" size={26} aria-label={ar ? 'جارٍ التجهيز' : 'Loading'} />}</div>}
             </div>
-            <p className="text-xs text-muted-foreground mt-2">{ar ? `سيُطبع ${billboards.length} من اللوحات المختارة فقط` : `Prints only the ${billboards.length} selected boards`}{layout === 'cards' ? (ar ? ` — ${billboards.length} صفحة` : ` — ${billboards.length} pages`) : ''}</p>
-          </fieldset>
-        )}
-        
-        {/* خيار الشعار */}
-        <p className="text-sm text-muted-foreground mb-2 font-bold">{t('dialog.header')}</p>
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <button
-            onClick={() => setIncludeLogo(true)}
-            className={`p-3 rounded-md border-2 transition-all duration-300 flex items-center gap-3 ${
-              includeLogo
-                ? "border-primary bg-primary/10 shadow-gold"
-                : "border-border bg-secondary/30 hover:border-primary/50"
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-md flex items-center justify-center ${
-              includeLogo ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"
-            }`}>
-              <Image className="w-5 h-5" />
+            <div className="pdx-pager">
+              <button type="button" onClick={() => setPreviewIndex(currentPreview - 1)} disabled={currentPreview === 0} aria-label={ar ? 'الصفحة السابقة' : 'Previous page'}><Prev size={18} /></button>
+              <span aria-live="polite"><b>{n ? currentPreview + 1 : 0}</b> / {previewCount}</span>
+              <button type="button" onClick={() => setPreviewIndex(currentPreview + 1)} disabled={currentPreview >= previewCount - 1} aria-label={ar ? 'الصفحة التالية' : 'Next page'}><Next size={18} /></button>
             </div>
-            <div className="text-right flex-1">
-              <p className="font-bold text-foreground">{t('dialog.with_logo')}</p>
-            </div>
-          </button>
-          
-          <button
-            onClick={() => setIncludeLogo(false)}
-            className={`p-3 rounded-md border-2 transition-all duration-300 flex items-center gap-3 ${
-              !includeLogo
-                ? "border-primary bg-primary/10 shadow-gold"
-                : "border-border bg-secondary/30 hover:border-primary/50"
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-md flex items-center justify-center ${
-              !includeLogo ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground"
-            }`}>
-              <ImageOff className="w-5 h-5" />
-            </div>
-            <div className="text-right flex-1">
-              <p className="font-bold text-foreground">{t('dialog.no_logo')}</p>
-            </div>
-          </button>
-        </div>
-        
-        {/* خيار الصور */}
-        <p className="text-sm text-muted-foreground mb-2 font-bold">{t('dialog.images')}</p>
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <button
-            onClick={() => setIncludeImages(true)}
-            className={`p-3 rounded-md border-2 transition-all duration-300 flex items-center gap-3 ${
-              includeImages
-                ? "border-emerald-500 bg-emerald-500/10"
-                : "border-border bg-secondary/30 hover:border-emerald-500/50"
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-md flex items-center justify-center ${
-              includeImages ? "bg-emerald-500 text-white" : "bg-secondary text-muted-foreground"
-            }`}>
-              <Camera className="w-5 h-5" />
-            </div>
-            <div className="text-right flex-1">
-              <p className="font-bold text-foreground">{t('dialog.with_images')}</p>
-            </div>
-          </button>
-          
-          <button
-            onClick={() => setIncludeImages(false)}
-            className={`p-3 rounded-md border-2 transition-all duration-300 flex items-center gap-3 ${
-              !includeImages
-                ? "border-amber-500 bg-amber-500/10"
-                : "border-border bg-secondary/30 hover:border-amber-500/50"
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-md flex items-center justify-center ${
-              !includeImages ? "bg-amber-500 text-white" : "bg-secondary text-muted-foreground"
-            }`}>
-              <CameraOff className="w-5 h-5" />
-            </div>
-            <div className="text-right flex-1">
-              <p className="font-bold text-foreground">{t('dialog.no_images')}</p>
-            </div>
-          </button>
-        </div>
+          </section>
 
-        {/* خيار الأسعار */}
-        <p className="text-sm text-muted-foreground mb-2 font-bold">{t('dialog.prices')}</p>
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <button
-            onClick={() => setIncludePricing(true)}
-            className={`p-3 rounded-md border-2 transition-all duration-300 flex items-center gap-3 ${
-              includePricing
-                ? "border-blue-500 bg-blue-500/10"
-                : "border-border bg-secondary/30 hover:border-blue-500/50"
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-md flex items-center justify-center ${
-              includePricing ? "bg-blue-500 text-white" : "bg-secondary text-muted-foreground"
-            }`}>
-              <DollarSign className="w-5 h-5" />
-            </div>
-            <div className="text-right flex-1">
-              <p className="font-bold text-foreground">{t('dialog.with_prices')}</p>
-            </div>
-          </button>
-          
-          <button
-            onClick={() => setIncludePricing(false)}
-            className={`p-3 rounded-md border-2 transition-all duration-300 flex items-center gap-3 ${
-              !includePricing
-                ? "border-gray-500 bg-gray-500/10"
-                : "border-border bg-secondary/30 hover:border-gray-500/50"
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-md flex items-center justify-center ${
-              !includePricing ? "bg-gray-500 text-white" : "bg-secondary text-muted-foreground"
-            }`}>
-              <Tag className="w-5 h-5" />
-            </div>
-            <div className="text-right flex-1">
-              <p className="font-bold text-foreground">{t('dialog.no_prices')}</p>
-            </div>
-          </button>
-        </div>
-
-        {/* خيارات الأسعار التفصيلية */}
-        {includePricing && (
-          <div className="bg-secondary/30 rounded-md p-4 mb-4 border border-border space-y-5">
-            {/* اختيار المدة */}
-            <div>
-              <label className="text-sm font-bold text-foreground mb-3 block">{t('dialog.rental_period')}</label>
-              <div className="flex flex-wrap gap-2">
-                {RENTAL_PERIODS.map(period => (
-                  <button
-                    key={period.value}
-                    onClick={() => setSelectedPeriod(period.value)}
-                    className={`px-4 py-2 text-sm font-bold transition-all rounded-md border ${
-                      selectedPeriod === period.value
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background/80 text-foreground border-border hover:border-primary/50 hover:bg-secondary/50"
-                    }`}
-                  >
-                    {period.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* التخفيضات حسب الفئة */}
-            <div>
-              <label className="text-sm font-bold text-foreground mb-3 block flex items-center gap-2">
-                <Percent className="w-4 h-4 text-primary" />
-                {t('dialog.discounts_by_level')}
-              </label>
-              <div className="space-y-2">
-                {uniqueLevels.map(level => (
-                  <div key={level} className="flex items-center gap-3 bg-background/60 rounded-md border border-border p-3">
-                    <span className="w-16 text-sm font-black text-primary">{t('dialog.level', { level })}</span>
-                    <select
-                      value={discounts[level]?.type || 'percentage'}
-                      onChange={(e) => handleDiscountChange(level, 'type', e.target.value)}
-                      className="bg-secondary rounded-md border border-border px-3 py-2 text-sm text-foreground font-bold"
-                    >
-                      <option value="percentage">{t('dialog.percent')}</option>
-                      <option value="fixed">{t('dialog.fixed_value')}</option>
-                    </select>
-                    <Input
-                      type="number"
-                      min="0"
-                      value={discounts[level]?.value || 0}
-                      onChange={(e) => handleDiscountChange(level, 'value', e.target.value)}
-                      className="w-24 h-10 text-sm font-bold"
-                      placeholder="0"
-                    />
-                    <span className="text-sm font-bold text-muted-foreground">
-                      {discounts[level]?.type === 'percentage' ? '%' : t('dialog.currency_lyd')}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* ملخص الأسعار */}
-            {pricingSummary && billboards.length > 0 && (
-              <div className="bg-background/60 rounded-md border border-primary/50 p-4">
-                <div className="flex items-center gap-2 mb-4 pb-3 border-b border-border">
-                  <Calculator className="w-5 h-5 text-primary" />
-                  <span className="text-base font-black text-foreground">{t('dialog.summary_title', { count: billboards.length })}</span>
-                </div>
-                
-                <div className="space-y-3">
-                  {Object.entries(pricingSummary.levelSummary).map(([level, data]) => (
-                    <div key={level} className="flex justify-between items-center py-2 border-b border-border/30">
-                      <span className="text-sm font-bold text-foreground">{t('dialog.summary_level', { level, count: data.count })}</span>
-                      <div className="text-left">
-                        {data.total !== data.discounted ? (
-                          <div className="flex items-center gap-3">
-                            <span className="text-muted-foreground line-through text-sm">
-                              {formatPrice(data.total)}
-                            </span>
-                            <span className="text-primary font-black text-base">{formatPrice(data.discounted)}</span>
-                          </div>
-                        ) : (
-                          <span className="text-foreground font-black text-base">{formatPrice(data.total)}</span>
-                        )}
-                      </div>
-                    </div>
+          <div className="pdx-settings">
+            {allowCardLayout && (
+              <fieldset className="pdx-group" disabled={preparing}>
+                <legend>{ar ? 'التنسيق' : 'Layout'}</legend>
+                <div className="pdx-layouts">
+                  {([
+                    { v: 'table' as const, icon: <Table2 size={22} />, title: ar ? 'جدول مقارنة' : 'Comparison table', hint: ar ? 'كل اللوحات في قائمة مختصرة' : 'All boards in one compact list' },
+                    { v: 'cards' as const, icon: <LayoutGrid size={22} />, title: ar ? 'بطاقات عرض' : 'Presentation cards', hint: ar ? 'صفحة لكل لوحة بصورة كبيرة ورمز الموقع' : 'A page per board with a large photo and QR' },
+                  ]).map(o => (
+                    <label key={o.v} className={'pdx-layout' + (layout === o.v ? ' is-on' : '')}>
+                      <input type="radio" name="pdx-layout" value={o.v} checked={layout === o.v} onChange={() => { setLayout(o.v); setPreviewIndex(0) }} />
+                      <span className="pdx-layout-icon" aria-hidden="true">{o.icon}</span>
+                      <strong>{o.title}</strong>
+                      <small>{o.hint}</small>
+                    </label>
                   ))}
-                  
-                  <div className="pt-3 mt-2 border-t border-primary/50">
-                    <div className="flex justify-between items-center">
-                      <span className="text-base font-black text-foreground">{t('dialog.summary_total')}</span>
-                      <div className="text-left">
-                        {pricingSummary.grandTotal !== pricingSummary.grandDiscounted ? (
-                          <div className="flex items-center gap-3">
-                            <span className="text-muted-foreground line-through text-sm">
-                              {formatPrice(pricingSummary.grandTotal)}
-                            </span>
-                            <span className="text-primary text-xl font-black">{formatPrice(pricingSummary.grandDiscounted)}</span>
-                          </div>
-                        ) : (
-                          <span className="text-primary text-xl font-black">{formatPrice(pricingSummary.grandTotal)}</span>
-                        )}
-                      </div>
-                    </div>
-                    {pricingSummary.totalDiscountPercentage > 0 && (
-                      <div className="flex justify-between items-center text-emerald-500 text-sm mt-2 font-bold">
-                        <span>{t('dialog.summary_discount')}</span>
-                        <span>{pricingSummary.totalDiscountPercentage.toFixed(1)}%</span>
-                      </div>
-                    )}
-                  </div>
                 </div>
+              </fieldset>
+            )}
+
+            <fieldset className="pdx-group" disabled={preparing}>
+              <legend>{ar ? 'المحتوى' : 'Content'}</legend>
+              <div className="pdx-toggles">
+                <Toggle icon={<Stamp size={18} />} title={ar ? 'شعار الشركة' : 'Company logo'} hint={ar ? 'رأس الصفحة بالشعار والهوية' : 'Branded page header'} checked={includeLogo} onChange={setIncludeLogo} />
+                <Toggle icon={<Camera size={18} />} title={ar ? 'صور اللوحات' : 'Billboard photos'} hint={ar ? 'إيقافها يجعل الملف أخف وأسرع' : 'Turn off for a lighter file'} checked={includeImages} onChange={setIncludeImages} />
+                <Toggle icon={<Tag size={18} />} title={ar ? 'الأسعار' : 'Prices'} hint={ar ? 'سعر كل لوحة مع الخصومات' : 'Price per board with discounts'} checked={includePricing} onChange={setIncludePricing} />
               </div>
+            </fieldset>
+
+            {includePricing && (
+              <fieldset className="pdx-group pdx-pricing" disabled={preparing}>
+                <legend>{t('dialog.rental_period')}</legend>
+                <div className="pdx-periods" role="radiogroup">
+                  {RENTAL_PERIODS.map(p => (
+                    <button key={p.value} type="button" role="radio" aria-checked={selectedPeriod === p.value} className={selectedPeriod === p.value ? 'is-on' : ''} onClick={() => setSelectedPeriod(p.value)}>{p.label}</button>
+                  ))}
+                </div>
+
+                <p className="pdx-sub">{t('dialog.discounts_by_level')}</p>
+                <div className="pdx-discounts">
+                  {uniqueLevels.map(level => {
+                    const d = discounts[level] || { type: 'percentage', value: 0 }
+                    return (
+                      <div key={level} className="pdx-discount">
+                        <span className="pdx-level">{t('dialog.level', { level })}</span>
+                        <input type="number" min="0" inputMode="decimal" value={d.value || ''} placeholder="0" aria-label={(ar ? 'قيمة خصم الفئة ' : 'Discount for level ') + level} onChange={e => setDiscount(level, { value: Number(e.target.value) || 0 })} />
+                        <div className="pdx-unit" role="radiogroup" aria-label={ar ? 'نوع الخصم' : 'Discount type'}>
+                          <button type="button" role="radio" aria-checked={d.type === 'percentage'} className={d.type === 'percentage' ? 'is-on' : ''} onClick={() => setDiscount(level, { type: 'percentage' })}>%</button>
+                          <button type="button" role="radio" aria-checked={d.type === 'fixed'} className={d.type === 'fixed' ? 'is-on' : ''} onClick={() => setDiscount(level, { type: 'fixed' })}>{t('dialog.currency_lyd')}</button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {pricingSummary && (
+                  <div className="pdx-summary">
+                    <p className="pdx-summary-title"><Calculator size={16} aria-hidden="true" />{t('dialog.summary_title', { count: n })}</p>
+                    {Object.entries(pricingSummary.levelSummary).map(([level, data]) => (
+                      <div key={level} className="pdx-row">
+                        <span>{t('dialog.summary_level', { level, count: data.count })}</span>
+                        <span>{data.total !== data.discounted && <s>{formatPrice(data.total)}</s>}<b>{formatPrice(data.discounted)}</b></span>
+                      </div>
+                    ))}
+                    <div className="pdx-row pdx-total">
+                      <span>{t('dialog.summary_total')}{pricingSummary.totalDiscountPercentage > 0 && <em>−{pricingSummary.totalDiscountPercentage.toFixed(1)}%</em>}</span>
+                      <span>{pricingSummary.grandTotal !== pricingSummary.grandDiscounted && <s>{formatPrice(pricingSummary.grandTotal)}</s>}<b>{formatPrice(pricingSummary.grandDiscounted)}</b></span>
+                    </div>
+                  </div>
+                )}
+              </fieldset>
             )}
           </div>
-        )}
-        
-        {printError && <p role="alert" className="text-red-500 text-sm mt-3">{printError}</p>}
-        <div className="flex gap-4 sticky bottom-0 bg-card pt-4 border-t border-border mt-4">
-          <Button
-            onClick={onClose}
-            variant="outline"
-            className="flex-1 border-border text-muted-foreground hover:bg-secondary"
-          >
-            {t('dialog.cancel')}
-          </Button>
-          <Button
-            onClick={handlePrint}
-            disabled={preparing || billboards.length === 0}
-            className="flex-1 bg-gradient-to-r from-primary to-gold-dark hover:from-primary/90 hover:to-gold-dark/90 text-primary-foreground font-bold shadow-gold"
-          >
-            <FileDown className="w-5 h-5 ml-2" />
-            {preparing ? (ar ? 'جارٍ تجهيز الطباعة…' : 'Preparing…') : allowCardLayout && layout === 'cards' ? (ar ? 'طباعة البطاقات' : 'Print cards') : t('dialog.print_report')}
-          </Button>
         </div>
-      </div>
+
+        <footer className="pdx-foot">
+          {printError ? <p role="alert" className="pdx-error">{printError}</p> : <p className="pdx-foot-note">{pagesNote}</p>}
+          <button type="button" className="pdx-cancel" onClick={onClose} disabled={preparing}>{t('dialog.cancel')}</button>
+          <button type="button" className="pdx-go" onClick={handlePrint} disabled={preparing || n === 0}>
+            {preparing ? <Loader2 className="pdx-spin" size={18} /> : <FileDown size={18} />}
+            {preparing ? (ar ? 'جارٍ التجهيز…' : 'Preparing…') : (ar ? 'تصدير PDF' : 'Export PDF')}
+          </button>
+        </footer>
       </div>
     </div>
   )
 
-  // Use portal to ensure dialog appears above everything including fullscreen map.
-  // If the browser Fullscreen API is used, we must render inside fullscreenElement.
-  const portalTarget = typeof document !== 'undefined'
-    ? ((document.fullscreenElement ?? document.body) as HTMLElement)
-    : null
-
+  // Render inside the fullscreen element when the map is in browser fullscreen.
+  const portalTarget = typeof document !== 'undefined' ? ((document.fullscreenElement ?? document.body) as HTMLElement) : null
   if (!portalTarget) return null
-
   return createPortal(dialogContent, portalTarget)
 }

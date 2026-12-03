@@ -70,7 +70,7 @@ export default function SearchFilters(p: SearchFiltersProps) {
   return (
     <section className="catalog-search" aria-labelledby="catalog-heading" dir={ar ? 'rtl' : 'ltr'}>
       <div className="catalog-heading">
-        <div><h2 id="catalog-heading">{ar ? 'اللوحات الإعلانية' : 'Billboards'}</h2></div>
+        <div><span className="vx-kicker">{ar ? 'شبكة لوحاتنا' : 'Our network'}</span><h2 id="catalog-heading" className="vx-title">{ar ? <>اللوحات <em>الإعلانية</em></> : <>Our <em>billboards</em></>}</h2></div>
         <button type="button" className="brand-button catalog-map-toggle" onClick={() => p.setShowMap(!p.showMap)} aria-pressed={p.showMap}><Map size={20} aria-hidden="true" /><span>{p.showMap ? t('search.hide_map') : t('search.show_map')}</span></button>
       </div>
       <div className="search-surface">

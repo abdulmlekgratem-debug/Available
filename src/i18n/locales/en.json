@@ -131,7 +131,8 @@
     "ready": "Ready to find",
     "your_billboard": "your perfect billboard?",
     "subtitle": "Contact us now and book your spot in the city's prime locations.",
-    "start": "Get started"
+    "start": "Get started",
+    "kicker": "Start your campaign"
   },
   "footer": {
     "badge": "Consultation & Booking",
@@ -275,5 +276,14 @@
   "action": {
     "enquire_whatsapp": "WhatsApp Enquiry",
     "directions": "Directions"
+  },
+  "marquee": {
+    "aria": "Al Fares Al Dahabi highlights",
+    "count": "{{count}} billboards",
+    "i1": "Strategic locations",
+    "i2": "Multiple sizes",
+    "i3": "Interactive map",
+    "i4": "Live availability",
+    "i5": "Quick booking on WhatsApp"
   }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { loadClientLogos } from "../services/mediaService";
+import MonoLogo from "./MonoLogo";
 
 const SUPPORTED_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "svg", "gif"];
 const MAX_LOCAL_LOGOS = 50;
@@ -54,12 +55,13 @@ export default function ClientLogos() {
   return (
     <section id="clients-section" className="client-showcase page-width" aria-labelledby="clients-heading">
       <div className="client-showcase-heading">
+        <span>{t('clients.badge')}</span>
         <h2 id="clients-heading">{i18n.language.startsWith('ar') ? 'عملاؤنا' : 'Our clients'}</h2>
       </div>
       <div className="client-logo-grid" aria-label={t('clients.logos_aria')} aria-busy={loading}>
         {loading ? Array.from({ length: 6 }, (_, index) => <div className="client-logo-tile client-logo-loading" key={index} />) : logos.map(logo => (
           <figure key={logo.index} className="client-logo-tile">
-            <div className="client-logo-image"><img src={logo.src} alt={logo.name} loading="lazy" decoding="async" onError={event => { event.currentTarget.hidden = true; }} /></div>
+            <div className="client-logo-image"><MonoLogo src={logo.src} name={logo.name} /></div>
             <figcaption>{logo.name}</figcaption>
           </figure>
         ))}
