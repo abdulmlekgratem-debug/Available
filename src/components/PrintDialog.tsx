@@ -5,11 +5,11 @@
 import { useState, useMemo, useEffect, useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { createPortal } from "react-dom"
-import { Calculator, Camera, ChevronLeft, ChevronRight, FileDown, LayoutGrid, Loader2, Stamp, Table2, Tag, X } from "lucide-react"
-import { RENTAL_PERIODS, getPrice, formatPrice, calculateDiscountedPrice, calculateDiscountPercentage } from "@/services/pricingService"
+import { Calculator, Camera, ChevronLeft, ChevronRight, FileDown, LayoutGrid, Loader2, Percent, Plus, Stamp, Table2, Tag, X } from "lucide-react"
+import { RENTAL_PERIODS, getPrice, formatPrice, applyTotalDiscount, hasTotalDiscount, describeTotalDiscount, hasLevelDiscounts, levelDiscountedPrice, type TotalDiscount, type LevelDiscounts } from "@/services/pricingService"
 import { Billboard } from "@/types"
 import { printBillboardCards, buildBillboardCardsHTML } from "@/services/billboardCardPrint"
-import { buildTablePreview } from "@/services/billboardTablePreview"
+import { buildTablePreview, paginateTable } from "@/services/billboardTablePreview"
 
 export interface PricingOptions {
   includePricing: boolean
@@ -20,6 +20,8 @@ export interface PricingOptions {
       value: number
     }
   }
+  /** Discount on the whole quote (not per level). */
+  totalDiscount?: TotalDiscount
 }
 
 interface PrintDialogProps {
@@ -30,7 +32,6 @@ interface PrintDialogProps {
   allowCardLayout?: boolean
 }
 
-type Discounts = PricingOptions['discounts']
 
 function Toggle({ icon, title, hint, checked, onChange, disabled }: { icon: ReactNode; title: string; hint: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
@@ -56,12 +57,30 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
   const [includeImages, setIncludeImages] = useState(true)
   const [includePricing, setIncludePricing] = useState(false)
   const [selectedPeriod, setSelectedPeriod] = useState('monthly')
-  const [discounts, setDiscounts] = useState<Discounts>({})
+  const [showDiscount, setShowDiscount] = useState(false)
+  const [discount, setDiscount] = useState<TotalDiscount>({ type: 'percentage', value: 0 })
+  const [discountMode, setDiscountMode] = useState<'total' | 'level'>('total')
+  const [levelInputs, setLevelInputs] = useState<LevelDiscounts>({})
+  const totalDiscount = showDiscount && discountMode === 'total' && hasTotalDiscount(discount) ? discount : undefined
+  const levelDiscounts = useMemo<LevelDiscounts>(() => showDiscount && discountMode === 'level' && hasLevelDiscounts(levelInputs) ? levelInputs : {}, [showDiscount, discountMode, levelInputs])
+  const pricingOptions = useMemo<PricingOptions>(() => ({ includePricing, period: selectedPeriod, discounts: levelDiscounts, totalDiscount }), [includePricing, selectedPeriod, levelDiscounts, totalDiscount?.type, totalDiscount?.value])
+  const setLevel = (level: string, patch: Partial<LevelDiscounts[string]>) => setLevelInputs(prev => ({ ...prev, [level]: { type: prev[level]?.type || 'percentage', value: prev[level]?.value || 0, ...patch } }))
+  const levels = useMemo(() => Array.from(new Set(billboards.map(b => b.level?.toUpperCase() || 'A'))).sort(), [billboards])
   const closeRef = useRef<HTMLButtonElement>(null)
 
   const cards = allowCardLayout && layout === 'cards'
-  const previewSize = cards ? 1 : 10
-  const previewCount = Math.max(1, Math.ceil(billboards.length / previewSize))
+  // Table pages are split by measured row height, so each page holds as many rows as fit.
+  const [pageStarts, setPageStarts] = useState<number[] | null>(null)
+  useEffect(() => {
+    if (!isOpen || cards) return
+    let cancelled = false
+    setPageStarts(null)
+    paginateTable(billboards, includeLogo, includeImages, pricingOptions)
+      .then(starts => { if (!cancelled) setPageStarts(starts) })
+      .catch(() => { if (!cancelled) setPageStarts(billboards.map((_, i) => i).filter(i => i % 10 === 0)) })
+    return () => { cancelled = true }
+  }, [isOpen, cards, billboards, includeLogo, includeImages, pricingOptions])
+  const previewCount = cards ? Math.max(1, billboards.length) : Math.max(1, pageStarts?.length ?? 1)
   const currentPreview = Math.min(previewIndex, previewCount - 1)
 
   useEffect(() => {
@@ -69,14 +88,17 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
     let cancelled = false
     setPreviewHTML('')
     setPreviewError(false)
-    const pricing = { includePricing, period: selectedPeriod, discounts }
+    const pricing = pricingOptions
+    if (!cards && !pageStarts) return
+    const from = pageStarts?.[currentPreview] ?? 0
+    const to = pageStarts?.[currentPreview + 1] ?? billboards.length
     const request = cards && billboards.length
       ? buildBillboardCardsHTML([billboards[currentPreview]], { includeLogo, includeImages, ar, thumbnail: true, pricing })
-      : buildTablePreview(billboards.slice(currentPreview * previewSize, (currentPreview + 1) * previewSize), includeLogo, includeImages, pricing, currentPreview * previewSize)
+      : buildTablePreview(billboards.slice(from, to), includeLogo, includeImages, pricing, from, { header: currentPreview === 0 })
     request.then(html => { if (!cancelled) setPreviewHTML(html) })
       .catch(() => { if (!cancelled) setPreviewError(true) })
     return () => { cancelled = true }
-  }, [isOpen, cards, billboards, currentPreview, previewSize, includeLogo, includeImages, includePricing, selectedPeriod, discounts, ar])
+  }, [isOpen, cards, billboards, currentPreview, pageStarts, includeLogo, includeImages, pricingOptions, ar])
 
   useEffect(() => {
     if (!isOpen) return
@@ -93,38 +115,27 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
     }
   }, [isOpen, onClose, preparing])
 
-  const uniqueLevels = useMemo(() => {
-    const levels = new Set<string>()
-    billboards.forEach(b => levels.add(b.level?.toUpperCase() || 'A'))
-    return Array.from(levels).sort()
-  }, [billboards])
-
   const pricingSummary = useMemo(() => {
     if (!includePricing || billboards.length === 0) return null
-    const levelSummary: { [level: string]: { count: number, total: number, discounted: number } } = {}
+    const levelSummary: { [level: string]: { count: number, total: number, net: number } } = {}
     let grandTotal = 0
-    let grandDiscounted = 0
+    let afterLevels = 0
     billboards.forEach(b => {
       const level = b.level?.toUpperCase() || 'A'
       const price = getPrice(level, b.size, selectedPeriod, 'company')
-      levelSummary[level] ??= { count: 0, total: 0, discounted: 0 }
+      const net = levelDiscountedPrice(price, level, levelDiscounts)
+      levelSummary[level] ??= { count: 0, total: 0, net: 0 }
       levelSummary[level].count++
       levelSummary[level].total += price
-      const d = discounts[level] || { type: 'percentage', value: 0 }
-      const discounted = calculateDiscountedPrice(price, d.type, d.value)
-      levelSummary[level].discounted += discounted
+      levelSummary[level].net += net
       grandTotal += price
-      grandDiscounted += discounted
+      afterLevels += net
     })
-    return { levelSummary, grandTotal, grandDiscounted, totalDiscountPercentage: calculateDiscountPercentage(grandTotal, grandDiscounted) }
-  }, [billboards, includePricing, selectedPeriod, discounts])
-
-  const setDiscount = (level: string, patch: Partial<Discounts[string]>) => {
-    setDiscounts(prev => ({ ...prev, [level]: { type: prev[level]?.type || 'percentage', value: prev[level]?.value || 0, ...patch } }))
-  }
+    return { levelSummary, grandTotal, net: applyTotalDiscount(afterLevels, totalDiscount) }
+  }, [billboards, includePricing, selectedPeriod, totalDiscount, levelDiscounts])
+  const discounted = !!pricingSummary && pricingSummary.net < pricingSummary.grandTotal
 
   const handlePrint = async () => {
-    const pricingOptions: PricingOptions = { includePricing, period: selectedPeriod, discounts }
     setPrintError('')
     setPreparing(true)
     try {
@@ -142,7 +153,7 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
 
   const n = billboards.length
   const boardsLabel = ar ? (n === 1 ? 'لوحة واحدة' : n === 2 ? 'لوحتان' : n <= 10 ? `${n} لوحات` : `${n} لوحة`) : `${n} billboard${n === 1 ? '' : 's'}`
-  const pagesNote = cards ? (ar ? `${n} صفحة · صفحة لكل لوحة` : `${n} pages · one per board`) : (ar ? 'جدول · يُقسّم على الصفحات تلقائيًا' : 'Table · paginated automatically')
+  const pagesNote = cards ? (ar ? `${n} صفحة · صفحة لكل لوحة` : `${n} pages · one per board`) : (pageStarts ? (ar ? `جدول · ${pageStarts.length} ${pageStarts.length > 2 && pageStarts.length <= 10 ? 'صفحات' : 'صفحة'} تقريبًا` : `Table · about ${pageStarts.length} page${pageStarts.length === 1 ? '' : 's'}`) : (ar ? 'جارٍ حساب الصفحات…' : 'Counting pages…'))
   const Prev = ar ? ChevronRight : ChevronLeft
   const Next = ar ? ChevronLeft : ChevronRight
 
@@ -196,7 +207,7 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
               <div className="pdx-toggles">
                 <Toggle icon={<Stamp size={18} />} title={ar ? 'شعار الشركة' : 'Company logo'} hint={ar ? 'رأس الصفحة بالشعار والهوية' : 'Branded page header'} checked={includeLogo} onChange={setIncludeLogo} />
                 <Toggle icon={<Camera size={18} />} title={ar ? 'صور اللوحات' : 'Billboard photos'} hint={ar ? 'إيقافها يجعل الملف أخف وأسرع' : 'Turn off for a lighter file'} checked={includeImages} onChange={setIncludeImages} />
-                <Toggle icon={<Tag size={18} />} title={ar ? 'الأسعار' : 'Prices'} hint={ar ? 'سعر كل لوحة مع الخصومات' : 'Price per board with discounts'} checked={includePricing} onChange={setIncludePricing} />
+                <Toggle icon={<Tag size={18} />} title={ar ? 'الأسعار' : 'Prices'} hint={ar ? 'سعر كل لوحة حسب مدة الإيجار' : 'Price per board for the rental period'} checked={includePricing} onChange={setIncludePricing} />
               </div>
             </fieldset>
 
@@ -209,22 +220,48 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
                   ))}
                 </div>
 
-                <p className="pdx-sub">{t('dialog.discounts_by_level')}</p>
-                <div className="pdx-discounts">
-                  {uniqueLevels.map(level => {
-                    const d = discounts[level] || { type: 'percentage', value: 0 }
-                    return (
-                      <div key={level} className="pdx-discount">
-                        <span className="pdx-level">{t('dialog.level', { level })}</span>
-                        <input type="number" min="0" inputMode="decimal" value={d.value || ''} placeholder="0" aria-label={(ar ? 'قيمة خصم الفئة ' : 'Discount for level ') + level} onChange={e => setDiscount(level, { value: Number(e.target.value) || 0 })} />
+                {!showDiscount ? (
+                  <button type="button" className="pdx-add-discount" onClick={() => setShowDiscount(true)}>
+                    <Plus size={16} />{ar ? 'إضافة خصم' : 'Add a discount'}
+                  </button>
+                ) : (
+                  <div className="pdx-discount-box">
+                    <div className="pdx-discount-head">
+                      <div className="pdx-unit pdx-mode" role="radiogroup" aria-label={ar ? 'طريقة الخصم' : 'Discount method'}>
+                        <button type="button" role="radio" aria-checked={discountMode === 'total'} className={discountMode === 'total' ? 'is-on' : ''} onClick={() => setDiscountMode('total')}>{ar ? 'على الإجمالي' : 'On the total'}</button>
+                        <button type="button" role="radio" aria-checked={discountMode === 'level'} className={discountMode === 'level' ? 'is-on' : ''} onClick={() => setDiscountMode('level')}>{ar ? 'حسب الفئة' : 'By level'}</button>
+                      </div>
+                      <button type="button" className="pdx-remove-discount" onClick={() => { setShowDiscount(false); setDiscount({ type: 'percentage', value: 0 }); setLevelInputs({}) }} aria-label={ar ? 'إزالة الخصم' : 'Remove discount'} title={ar ? 'إزالة الخصم' : 'Remove discount'}><X size={16} /></button>
+                    </div>
+                    {discountMode === 'total' ? (
+                      <div className="pdx-discount">
+                        <span className="pdx-level"><Percent size={15} aria-hidden="true" />{ar ? 'خصم على الإجمالي' : 'Discount on total'}</span>
+                        <input type="number" min="0" max={discount.type === 'percentage' ? 100 : undefined} inputMode="decimal" value={discount.value || ''} placeholder="0" aria-label={ar ? 'قيمة الخصم' : 'Discount value'} onChange={e => setDiscount(d => ({ ...d, value: Math.max(0, Number(e.target.value) || 0) }))} />
                         <div className="pdx-unit" role="radiogroup" aria-label={ar ? 'نوع الخصم' : 'Discount type'}>
-                          <button type="button" role="radio" aria-checked={d.type === 'percentage'} className={d.type === 'percentage' ? 'is-on' : ''} onClick={() => setDiscount(level, { type: 'percentage' })}>%</button>
-                          <button type="button" role="radio" aria-checked={d.type === 'fixed'} className={d.type === 'fixed' ? 'is-on' : ''} onClick={() => setDiscount(level, { type: 'fixed' })}>{t('dialog.currency_lyd')}</button>
+                          <button type="button" role="radio" aria-checked={discount.type === 'percentage'} className={discount.type === 'percentage' ? 'is-on' : ''} onClick={() => setDiscount(d => ({ ...d, type: 'percentage' }))}>%</button>
+                          <button type="button" role="radio" aria-checked={discount.type === 'fixed'} className={discount.type === 'fixed' ? 'is-on' : ''} onClick={() => setDiscount(d => ({ ...d, type: 'fixed' }))}>{t('dialog.currency_lyd')}</button>
                         </div>
                       </div>
-                    )
-                  })}
-                </div>
+                    ) : (
+                      <div className="pdx-discounts">
+                        {levels.map(level => {
+                          const d = levelInputs[level] || { type: 'percentage', value: 0 }
+                          return (
+                            <div key={level} className="pdx-discount">
+                              <span className="pdx-level">{t('dialog.level', { level })}</span>
+                              <input type="number" min="0" inputMode="decimal" value={d.value || ''} placeholder="0" aria-label={(ar ? 'خصم الفئة ' : 'Discount for level ') + level} onChange={e => setLevel(level, { value: Math.max(0, Number(e.target.value) || 0) })} />
+                              <div className="pdx-unit" role="radiogroup" aria-label={ar ? 'نوع الخصم' : 'Discount type'}>
+                                <button type="button" role="radio" aria-checked={d.type === 'percentage'} className={d.type === 'percentage' ? 'is-on' : ''} onClick={() => setLevel(level, { type: 'percentage' })}>%</button>
+                                <button type="button" role="radio" aria-checked={d.type === 'fixed'} className={d.type === 'fixed' ? 'is-on' : ''} onClick={() => setLevel(level, { type: 'fixed' })} title={ar ? 'مبلغ يُخصم من سعر كل لوحة' : 'Amount off each board'}>{t('dialog.currency_lyd')}</button>
+                              </div>
+                            </div>
+                          )
+                        })}
+                        <p className="pdx-hint">{ar ? 'المبلغ الثابت يُخصم من سعر كل لوحة في الفئة.' : 'A fixed amount is taken off each board in the level.'}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {pricingSummary && (
                   <div className="pdx-summary">
@@ -232,12 +269,18 @@ export default function PrintDialog({ isOpen, onClose, onPrint, billboards = [],
                     {Object.entries(pricingSummary.levelSummary).map(([level, data]) => (
                       <div key={level} className="pdx-row">
                         <span>{t('dialog.summary_level', { level, count: data.count })}</span>
-                        <span>{data.total !== data.discounted && <s>{formatPrice(data.total)}</s>}<b>{formatPrice(data.discounted)}</b></span>
+                        <span>{data.net < data.total && <s>{formatPrice(data.total)}</s>}<b>{formatPrice(data.net)}</b></span>
                       </div>
                     ))}
+                    {discounted && (
+                      <>
+                        <div className="pdx-row pdx-subtotal"><span>{ar ? 'المجموع' : 'Subtotal'}</span><span><b>{formatPrice(pricingSummary.grandTotal)}</b></span></div>
+                        <div className="pdx-row pdx-minus"><span>{ar ? 'الخصم' : 'Discount'}{totalDiscount && <em>{describeTotalDiscount(totalDiscount)}</em>}</span><span><b>− {formatPrice(pricingSummary.grandTotal - pricingSummary.net)}</b></span></div>
+                      </>
+                    )}
                     <div className="pdx-row pdx-total">
-                      <span>{t('dialog.summary_total')}{pricingSummary.totalDiscountPercentage > 0 && <em>−{pricingSummary.totalDiscountPercentage.toFixed(1)}%</em>}</span>
-                      <span>{pricingSummary.grandTotal !== pricingSummary.grandDiscounted && <s>{formatPrice(pricingSummary.grandTotal)}</s>}<b>{formatPrice(pricingSummary.grandDiscounted)}</b></span>
+                      <span>{discounted ? (ar ? 'الإجمالي بعد الخصم' : 'Total after discount') : t('dialog.summary_total')}</span>
+                      <span><b>{formatPrice(pricingSummary.net)}</b></span>
                     </div>
                   </div>
                 )}

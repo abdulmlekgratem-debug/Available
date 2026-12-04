@@ -17,7 +17,7 @@ import MapSkeleton from "@/components/MapSkeleton"
 const InteractiveMap = lazy(() => import("@/components/InteractiveMap"))
 import type { PricingOptions } from "@/components/PrintDialog"
 const PrintDialog = lazy(() => import("@/components/PrintDialog"))
-import { getPrice, formatPrice, calculateDiscountedPrice, RENTAL_PERIODS } from "@/services/pricingService"
+import { getPrice, formatPrice, applyTotalDiscount, hasTotalDiscount, describeTotalDiscount, periodBadgeHTML, PERIOD_BAR_CSS, hasLevelDiscounts, levelDiscountedPrice } from "@/services/pricingService"
 import MapSidePanel from "@/components/MapSidePanel"
 import ImageViewerModal from "@/components/ImageViewerModal"
 import Footer from "@/components/Footer"
@@ -31,6 +31,7 @@ import ValuesMarquee from "@/components/ValuesMarquee"
 import HowItWorks from "@/components/HowItWorks"
 import FinalCTA from "@/components/FinalCTA"
 import CampaignDock from "@/components/CampaignDock"
+import { reportFontFaces, REPORT_FONT_STACK } from "@/utils/reportFonts"
 import SiteHeader from "@/components/SiteHeader"
 import LanguageHintToast from "@/components/LanguageHintToast"
 import BillboardCardSkeleton from "@/components/BillboardCardSkeleton"
@@ -245,6 +246,7 @@ export default function App() {
     }
 
     const billboardsToPrint = customBillboards || filteredBillboards
+    const perBoardDiscount = !!pricing?.includePricing && hasLevelDiscounts(pricing.discounts)
     return openPrintPreview(async () => {
 
     const printImages = await preparePrintImages(includeImages ? billboardsToPrint.map(board => board.imageUrl || '') : [], 480)
@@ -287,21 +289,27 @@ export default function App() {
         <title>${pdfTitle}</title>
         <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
         <style>
-          @font-face { font-family: 'Manrope'; src: url('${window.location.origin}/fonts/Manrope-Regular.otf') format('opentype'); font-weight: 400; }
-          @font-face { font-family: 'Manrope'; src: url('${window.location.origin}/fonts/Manrope-Medium.otf') format('opentype'); font-weight: 500; }
-          @font-face { font-family: 'Manrope'; src: url('${window.location.origin}/fonts/Manrope-SemiBold.ttf') format('truetype'); font-weight: 600; }
-          @font-face { font-family: 'Manrope'; src: url('${window.location.origin}/fonts/Manrope-Bold.otf') format('opentype'); font-weight: 700; }
-          @font-face { font-family: 'Manrope'; src: url('${window.location.origin}/fonts/Manrope-ExtraBold.otf') format('opentype'); font-weight: 800; }
+          ${reportFontFaces()}
           @page { size: A4 portrait; margin: 10mm; }
           * { margin: 0; padding: 0; box-sizing: border-box; }
-          body { font-family: 'Doran', 'Manrope', 'Tajawal', 'Arial', sans-serif; direction: rtl; background: #ffffff; color: #000; line-height: 1.3; font-size: 9px; }
+          body { font-family: ${REPORT_FONT_STACK}; direction: rtl; background: #ffffff; color: #000; line-height: 1.3; font-size: 9px; }
           .header-section { width: 100%; margin-bottom: 10px; }
           .header-image { width: 100%; height: auto; display: block; }
           table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 10px; font-size: 8px; background: #ffffff; }
-          th, td { overflow-wrap: anywhere; }
+          th, td { overflow-wrap: normal; word-break: normal; }
+          th { font-size: 7px !important; padding: 3px 1px !important; height: 24px !important; }
+          tbody td { font-size: 7px !important; line-height: 1.35; }
+          td.landmark-cell { font-size: 7.5px !important; }
+          td.number-cell, .billboard-number { font-size: 8px !important; }
+          td.level-cell { font-size: 8px !important; }
+          td.code-cell { font-size: 6px !important; font-weight: 700; color: #1a1a2e; background: #f5f5f5; padding: 2px 1px; white-space: nowrap; letter-spacing: -0.02em; }
+          td.price-cell { white-space: nowrap; font-size: 6.8px !important; font-weight: 700; padding: 2px; }
           th { background: #000000; color: #E8CC64; font-weight: 700; font-size: 8px; height: 30px; border: 1px solid #000000; padding: 4px 2px; }
           td { border: 1px solid #000000; padding: 2px; text-align: center; vertical-align: middle; background: #ffffff; color: #000; }
-          td.number-cell { background: #E8CC64; padding: 2px; font-weight: 700; font-size: 9px; color: #000; }
+          td.number-cell { background: #E8CC64; padding: 2px 0; font-weight: 800; font-size: 9px; color: #000; white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+          th.landmark-head { padding-inline: 8px; }
+          td.landmark-cell { text-align: center; padding: 3px 6px; font-weight: 600; line-height: 1.45; overflow-wrap: normal; word-break: normal; }
+          ${PERIOD_BAR_CSS}
           td.image-cell { background: #ffffff; padding: 0; height: 64px; position: relative; }
           td.image-cell, .image-placeholder { border-radius: 0 !important; overflow: hidden; }
           td.level-cell { padding: 2px; font-size: 9px; font-weight: 700; color: #000; background: #fff; direction: ltr; }
@@ -333,22 +341,22 @@ export default function App() {
       </head>
       <body>
         <div class="header-section">${headerImage}</div>
-        ${pricing?.includePricing ? `<div style="margin-bottom: 8px; padding: 6px 10px; background: #000000; display: inline-block;"><span style="font-size: 9px; color: #E8CC64; font-weight: 700;">مدة الإيجار: ${RENTAL_PERIODS.find(p => p.value === pricing.period)?.label || pricing.period}</span></div>` : ''}
+        ${pricing?.includePricing ? periodBadgeHTML(pricing.period, billboardsToPrint.length) : ''}
         <table>
           <thead>
             <tr>
               <th style="width: 3%;">م</th>
-              <th style="width: 7%;">الكود</th>
-              ${includeImages ? '<th style="width: 7%;">صورة</th>' : ''}
-              <th style="width: ${includeImages ? (pricing?.includePricing ? '12%' : '18%') : (pricing?.includePricing ? '18%' : '24%')};">الموقع</th>
+              <th style="width: 8%;">الكود</th>
+              ${includeImages ? '<th style="width: 10%;">صورة</th>' : ''}
+              <th class="landmark-head">أقرب نقطة دالة</th>
               <th style="width: 8%;">المنطقة</th>
-              <th style="width: 7%;">البلدية</th>
+              <th style="width: 7.5%;">البلدية</th>
               <th style="width: 5%;">المقاس</th>
-              <th style="width: 4%;">الأوجه</th>
+              <th style="width: 5%;">الأوجه</th>
               <th style="width: 5%;">النوع</th>
-              <th style="width: 4%;">الفئة</th>
-              ${pricing?.includePricing ? `<th style="width: 7%;">السعر</th><th style="width: 7%;">بعد الخصم</th>` : `<th style="width: 5%;">الحالة</th>`}
-              <th style="width: 5%;">QR</th>
+              <th style="width: 3.5%;">الفئة</th>
+              ${pricing?.includePricing ? `<th style="width: 8%;">السعر</th>${perBoardDiscount ? '<th style="width: 8%;">بعد الخصم</th>' : ''}` : `<th style="width: 8%;">الحالة</th>`}
+              <th style="width: 6.5%;">QR</th>
             </tr>
           </thead>
           <tbody>
@@ -356,14 +364,12 @@ export default function App() {
               const exportCode = escapeHtml(billboard.name || billboard.id || `GF-${String(index + 1).padStart(4, "0")}`)
               const level = escapeHtml(billboard.level?.toUpperCase() || '-')
               const price = pricing?.includePricing ? getPrice(billboard.level?.toUpperCase() || 'A', billboard.size, pricing.period, 'company') : 0
-              const discount = pricing?.discounts?.[billboard.level?.toUpperCase() || 'A'] || { type: 'percentage', value: 0 }
-              const discountedPrice = pricing?.includePricing ? calculateDiscountedPrice(price, discount.type, discount.value) : 0
               return `
               <tr style="height: 60px;">
                 <td class="number-cell"><div class="billboard-number">${index + 1}</div></td>
-                <td style="font-size: 8px; font-weight: 800; color: #1a1a2e; background: #f5f5f5; padding: 4px; white-space: normal;"><span dir="ltr" style="direction:ltr; unicode-bidi:bidi-override; display:inline-block;">${exportCode}</span></td>
+                <td class="code-cell"><span dir="ltr" style="direction:ltr; unicode-bidi:bidi-override; display:inline-block;">${exportCode}</span></td>
                 ${includeImages ? `<td class="image-cell">${billboard.imageUrl ? `<img src="${escapeHtml(printImages.get(billboard.imageUrl) || billboard.imageUrl)}" alt="صورة" class="billboard-image" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"><div class="image-placeholder" style="display:none;"><span>صورة</span></div>` : `<div class="image-placeholder"><span>صورة</span></div>`}</td>` : ''}
-                <td style="font-weight: 500; text-align: right; padding: 4px; font-size: 8px;">${escapeHtml(billboard.location)}</td>
+                <td class="landmark-cell">${escapeHtml(billboard.location)}</td>
                 <td style="font-size: 8px; padding: 2px;">${escapeHtml(billboard.area)}</td>
                 <td style="font-size: 8px; padding: 2px;">${escapeHtml(billboard.municipality)}</td>
                 <td style="font-weight: 600; font-size: 8px; color: #000000;">${escapeHtml(billboard.size)}</td>
@@ -371,7 +377,7 @@ export default function App() {
                 <td style="font-size: 8px; padding: 2px;">${escapeHtml(billboard.billboardType || '-')}</td>
                 <td class="level-cell">${level}</td>
                 ${pricing?.includePricing
-                  ? `<td style="font-size: 8px; padding: 2px; font-weight: 600;">${price > 0 ? formatPrice(price) : '-'}</td><td style="font-size: 8px; padding: 2px; font-weight: 700; color: ${discountedPrice < price ? '#16a34a' : '#000'};">${discountedPrice > 0 ? formatPrice(discountedPrice) : '-'}</td>`
+                  ? `<td class="price-cell">${price > 0 ? formatPrice(price) : '-'}</td>${perBoardDiscount ? `<td class="price-cell" style="font-weight: 800;">${price > 0 ? formatPrice(levelDiscountedPrice(price, billboard.level?.toUpperCase() || 'A', pricing?.discounts)) : '-'}</td>` : ''}`
                   : `<td style="color: ${billboard.status === 'متاح' ? '#16a34a' : '#b45309'}; font-weight: 600; font-size: 8px;">${billboard.status === 'متاح' ? 'متاح' : formatExpiryDate(billboard.expiryDate)}</td>`
                 }
                 <td class="qr-cell">${qrCodes[billboard.id] ? `<a href="https://www.google.com/maps?q=${escapeHtml(billboard.coordinates)}" target="_blank" class="qr-link" title="اضغط لفتح الموقع"><img src="${qrCodes[billboard.id]}" class="qr-code"  alt="QR" /></a>` : '<span style="color: #999; font-size: 7px;">-</span>'}</td>
@@ -380,26 +386,32 @@ export default function App() {
           </tbody>
         </table>
         ${pricing?.includePricing ? (() => {
-          const levelSummary: { [level: string]: { count: number; total: number; discounted: number } } = {}
-          let grandTotal = 0; let grandDiscounted = 0
+          const levelSummary: { [level: string]: { count: number; total: number; net: number } } = {}
+          let grandTotal = 0; let afterLevels = 0
           billboardsToPrint.forEach(b => {
             const level = b.level?.toUpperCase() || 'A'
             const price = getPrice(level, b.size, pricing.period, 'company')
-            if (!levelSummary[level]) levelSummary[level] = { count: 0, total: 0, discounted: 0 }
-            levelSummary[level].count++; levelSummary[level].total += price
-            const disc = pricing.discounts?.[level] || { type: 'percentage', value: 0 }
-            const dp = calculateDiscountedPrice(price, disc.type, disc.value)
-            levelSummary[level].discounted += dp; grandTotal += price; grandDiscounted += dp
+            const lineNet = levelDiscountedPrice(price, level, pricing.discounts)
+            levelSummary[level] ??= { count: 0, total: 0, net: 0 }
+            levelSummary[level].count++; levelSummary[level].total += price; levelSummary[level].net += lineNet
+            grandTotal += price; afterLevels += lineNet
           })
-          const totalDiscountPercentage = grandTotal > 0 ? ((grandTotal - grandDiscounted) / grandTotal * 100) : 0
+          const discount = hasTotalDiscount(pricing.totalDiscount) ? pricing.totalDiscount : null
+          const net = applyTotalDiscount(afterLevels, discount)
+          const anyDiscount = net < grandTotal
+          const th = (label: string, align = 'center') => `<th style="padding: 4px; text-align: ${align}; border: 1px solid #000; color: #FFD700; font-weight: 700; font-size: 8px;">${label}</th>`
+          const td = (value: string | number, extra = '') => `<td style="padding: 3px; border: 1px solid #000; text-align: center; background: #fff; color: #000; font-size: 7px; ${extra}">${value}</td>`
+          const strong = (label: string, value: string, bg: string) => `<tr style="background: ${bg};"><td colspan="${perBoardDiscount ? 3 : 2}" style="padding: 4px; border: 1px solid #000; color: #000; font-weight: 700; font-size: 8px;">${label}</td><td style="padding: 4px; border: 1px solid #000; text-align: center; color: #000; font-weight: 800; font-size: 9px;">${value}</td></tr>`
           return `<table style="width: 100%; font-size: 8px; border-collapse: collapse; border-top: none;">
             <thead>
-              <tr style="background: #000000;"><th colspan="5" style="padding: 4px 8px; text-align: center; color: #FFD700; font-size: 11px; font-weight: 900; border: 1px solid #000; border-top: none; letter-spacing: 1px;">ملخص الأسعار</th></tr>
-              <tr style="background: #000000;"><th style="padding: 4px; text-align: right; border: 1px solid #000; color: #FFD700; font-weight: 700; font-size: 8px;">الفئة</th><th style="padding: 4px; text-align: center; border: 1px solid #000; color: #FFD700; font-weight: 700; font-size: 8px;">العدد</th><th style="padding: 4px; text-align: center; border: 1px solid #000; color: #FFD700; font-weight: 700; font-size: 8px;">المجموع</th><th style="padding: 4px; text-align: center; border: 1px solid #000; color: #FFD700; font-weight: 700; font-size: 8px;">بعد الخصم</th><th style="padding: 4px; text-align: center; border: 1px solid #000; color: #FFD700; font-weight: 700; font-size: 8px;">الخصم</th></tr>
+              <tr style="background: #000000;"><th colspan="${perBoardDiscount ? 4 : 3}" style="padding: 4px 8px; text-align: center; color: #FFD700; font-size: 11px; font-weight: 900; border: 1px solid #000; border-top: none; letter-spacing: 1px;">ملخص الأسعار</th></tr>
+              <tr style="background: #000000;">${th('الفئة', 'right')}${th('العدد')}${th('المجموع')}${perBoardDiscount ? th('بعد الخصم') : ''}</tr>
             </thead>
             <tbody>
-              ${Object.entries(levelSummary).map(([l, d]) => `<tr><td style="padding: 3px; border: 1px solid #000; font-weight: 600; background: #fff; color: #000; font-size: 7px;">فئة ${l}</td><td style="padding: 3px; border: 1px solid #000; text-align: center; background: #fff; color: #000; font-size: 7px;">${d.count}</td><td style="padding: 3px; border: 1px solid #000; text-align: center; background: #fff; color: #000; font-size: 7px;">${formatPrice(d.total)}</td><td style="padding: 3px; border: 1px solid #000; text-align: center; background: #fff; color: #000; font-size: 7px;">${formatPrice(d.discounted)}</td><td style="padding: 3px; border: 1px solid #000; text-align: center; background: #fff; color: #000; font-size: 7px;">${d.total > 0 ? ((d.total - d.discounted) / d.total * 100).toFixed(1) + '%' : '-'}</td></tr>`).join('')}
-              <tr style="background: #E8CC64;"><td style="padding: 4px; border: 1px solid #000; color: #000; font-weight: 700; font-size: 8px;">الإجمالي</td><td style="padding: 4px; border: 1px solid #000; text-align: center; color: #000; font-weight: 700; font-size: 8px;">${billboardsToPrint.length}</td><td style="padding: 4px; border: 1px solid #000; text-align: center; color: #000; font-weight: 700; font-size: 8px;">${formatPrice(grandTotal)}</td><td style="padding: 4px; border: 1px solid #000; text-align: center; color: #000; font-weight: 700; font-size: 8px;">${formatPrice(grandDiscounted)}</td><td style="padding: 4px; border: 1px solid #000; text-align: center; color: #000; font-weight: 700; font-size: 8px;">${totalDiscountPercentage.toFixed(1)}%</td></tr>
+              ${Object.entries(levelSummary).map(([l, d]) => `<tr>${td('فئة ' + l, 'text-align: right; font-weight: 600;')}${td(d.count)}${td(formatPrice(d.total))}${perBoardDiscount ? td(formatPrice(d.net), 'font-weight: 700;') : ''}</tr>`).join('')}
+              ${anyDiscount
+                ? strong(`المجموع (${billboardsToPrint.length} لوحة)`, formatPrice(grandTotal), '#f5f5f5') + strong(discount ? `الخصم (${describeTotalDiscount(discount)})` : 'الخصم حسب الفئة', '− ' + formatPrice(grandTotal - net), '#f5f5f5') + strong('الإجمالي بعد الخصم', formatPrice(net), '#E8CC64')
+                : strong(`الإجمالي (${billboardsToPrint.length} لوحة)`, formatPrice(grandTotal), '#E8CC64')}
             </tbody>
           </table>`
         })() : ''}

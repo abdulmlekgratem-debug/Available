@@ -16,7 +16,6 @@ export const RENTAL_PERIODS = [
   { value: 'quarterly', label: 'كل 3 أشهر' },
   { value: 'semiannual', label: 'كل 6 أشهر' },
   { value: 'annual', label: 'سنوي' },
-  { value: 'daily', label: 'يومي' },
 ]
 
 const PERIOD_MAP: Record<string, string> = {
@@ -41,10 +40,24 @@ export const SIZE_MAP: Record<string, number> = {
 }
 
 let PRICING_DATA: Record<string, Record<string, Record<number, PriceEntry>>> = {}
+// Size label -> size id, read from the price sheet itself so new sizes need no code change.
+let SHEET_SIZES: Record<string, number> = {}
 let pricingLoaded = false
 export function clearPricingCache() {
   pricingLoaded = false
   PRICING_DATA = {}
+  SHEET_SIZES = {}
+}
+
+const normSize = (size: string) => String(size || '').replace(/\s+/g, '').toLowerCase()
+const num = (v: unknown) => parseFloat(String(v ?? '').replace(/[^\d.]/g, '')) || 0
+
+// The sheet may hold one price column per customer type (عادي / مسوق / شركات)
+// or a single yearly column such as "اسعار 2027"; take the newest year in that case.
+function priceColumn(keys: string[]): string | null {
+  const cols = keys.filter(k => /سعر|اسعار|أسعار|price/i.test(k))
+  if (!cols.length) return null
+  return cols.sort((a, b) => (parseInt(b.replace(/\D/g, '')) || 0) - (parseInt(a.replace(/\D/g, '')) || 0))[0]
 }
 
 export async function loadPricingFromExcel(): Promise<void> {
@@ -58,24 +71,29 @@ export async function loadPricingFromExcel(): Promise<void> {
     }
 
     PRICING_DATA = {}
+    SHEET_SIZES = {}
+    const column = priceColumn(Object.keys(pricesData[0] || {}))
 
     pricesData.forEach((row: any) => {
-      const level = (row['billboard_level'] || row['الفئة'] || 'A').toString().toUpperCase()
-      const periodArabic = row['الفترة'] || row['period'] || ''
+      const level = (row['billboard_level'] || row['الفئة'] || 'A').toString().trim().toUpperCase()
+      const periodArabic = String(row['الفترة'] || row['period'] || '').trim()
       const period = PERIOD_MAP[periodArabic] || periodArabic
-      const sizeId = parseInt(row['size_id'] || row['ID الحجم'] || '0') || getSizeIdFromSize(row['المقاس'] || '')
-
-      const regular = parseFloat(row['عادي'] || 0) || 0
-      const marketer = parseFloat(row['مسوق'] || 0) || 0
-      const company = parseFloat(row['شركات'] || 0) || 0
-
+      const sizeLabel = row['المقاس'] || row['size'] || ''
+      const sizeId = parseInt(row['size_id'] || row['ID الحجم'] || '0') || getSizeIdFromSize(sizeLabel)
       if (!level || !period || !sizeId) return
+      if (sizeLabel) SHEET_SIZES[normSize(sizeLabel)] = sizeId
+
+      const single = column ? num(row[column]) : 0
+      const company = num(row['شركات']) || single
+      const regular = num(row['عادي']) || single
+      const marketer = num(row['مسوق']) || single
 
       if (!PRICING_DATA[level]) PRICING_DATA[level] = {}
       if (!PRICING_DATA[level][period]) PRICING_DATA[level][period] = {}
       PRICING_DATA[level][period][sizeId] = { regular, marketer, company }
     })
 
+    if (!Object.keys(PRICING_DATA).length) { loadDefaultPricing(); return }
     pricingLoaded = true
   } catch (error) {
     console.warn('[Pricing] استخدام الأسعار الافتراضية:', error)
@@ -84,6 +102,8 @@ export async function loadPricingFromExcel(): Promise<void> {
 }
 
 function getSizeIdFromSize(size: string): number | null {
+  const fromSheet = SHEET_SIZES[normSize(size)]
+  if (fromSheet) return fromSheet
   const clean = size.trim().toUpperCase().replace('X', 'x')
   for (const [key, id] of Object.entries(SIZE_MAP)) {
     if (key.toUpperCase().replace('X', 'x') === clean) return id
@@ -167,4 +187,47 @@ function loadDefaultPricing() {
     },
   }
   pricingLoaded = true
+}
+
+/** One discount applied to the whole quote rather than per level. */
+export interface TotalDiscount { type: 'percentage' | 'fixed'; value: number }
+
+export function hasTotalDiscount(d?: TotalDiscount | null): d is TotalDiscount {
+  return !!d && d.value > 0
+}
+
+/** Net total after the quote-wide discount; never below zero. */
+export function applyTotalDiscount(total: number, d?: TotalDiscount | null): number {
+  if (!hasTotalDiscount(d)) return total
+  return d.type === 'percentage' ? Math.max(0, total * (1 - Math.min(d.value, 100) / 100)) : Math.max(0, total - d.value)
+}
+
+export function describeTotalDiscount(d: TotalDiscount): string {
+  return d.type === 'percentage' ? `${d.value}%` : formatPrice(d.value)
+}
+
+/** The rental period written as a duration, for report headers ("شهر واحد" rather than "شهرياً"). */
+export function periodDuration(period: string): string {
+  return ({ monthly: 'شهر واحد', bimonthly: 'شهران', quarterly: '3 أشهر', semiannual: '6 أشهر', annual: 'سنة كاملة', daily: 'يوم واحد' } as Record<string, string>)[period]
+    || RENTAL_PERIODS.find(p => p.value === period)?.label || period
+}
+
+/** Line above report tables, styled like the report title: Doran type with a gold highlight. */
+export function periodBadgeHTML(period: string, count?: number): string {
+  return `<div class="period-bar"><span class="period-label">مدة الإيجار</span><strong class="period-value">${periodDuration(period)}</strong><span class="period-note">الأسعار المعروضة لكامل المدة${count ? ` · ${count} لوحة` : ''}</span></div>`
+}
+
+export const PERIOD_BAR_CSS = ".period-bar{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px;padding-inline-start:10px;border-inline-start:3px solid #d9b63e;font-family:Manrope,Doran,Tajawal,Arial,sans-serif;line-height:1.2}.period-label{font-size:11px;color:#5f5f5f}.period-value{font-size:17px;font-weight:700;color:#111;padding:0 3px;background:linear-gradient(transparent 58%,#f1d77c 58%,#f1d77c 92%,transparent 92%)}.period-note{margin-inline-start:auto;font-size:9px;color:#7a7a7a}"
+
+export type LevelDiscounts = Record<string, { type: 'percentage' | 'fixed'; value: number }>
+
+/** True when at least one level has a discount, i.e. the per-board "after discount" column is needed. */
+export function hasLevelDiscounts(discounts?: LevelDiscounts | null): boolean {
+  return !!discounts && Object.values(discounts).some(d => d && d.value > 0)
+}
+
+/** Price of one board after its level's discount (unchanged when that level has none). */
+export function levelDiscountedPrice(price: number, level: string, discounts?: LevelDiscounts | null): number {
+  const d = discounts?.[level.toUpperCase()]
+  return d && d.value > 0 ? calculateDiscountedPrice(price, d.type, d.value) : price
 }

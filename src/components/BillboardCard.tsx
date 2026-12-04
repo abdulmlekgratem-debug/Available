@@ -94,7 +94,6 @@ export default function BillboardCard({
       className={'catalog-card' + (isSelected ? ' is-selected' : '') + (displayMode === 'compact' ? ' is-compact' : '')}
       dir={ar ? 'rtl' : 'ltr'}
     >
-      {/* Photo is left completely clear */}
       <div className="catalog-card-media">
         <button
           type="button"
@@ -124,11 +123,8 @@ export default function BillboardCard({
             onError={handleImageFallback}
           />
         </button>
-      </div>
-
-      <div className="catalog-card-body">
-        {/* Status and shortlist live in the body so the photo stays fully visible */}
-        <div className="card-head-row">
+        {/* Small pills on the photo corners; no gradient so the photo stays clear */}
+        <div className="card-photo-band">
           <span className={'catalog-status status-' + status}>
             <span />
             {statusLabel}
@@ -142,14 +138,14 @@ export default function BillboardCard({
             }}
             aria-pressed={isSelected}
             title={isSelected ? (ar ? 'إلغاء التحديد من الحملة' : 'Remove from campaign') : (ar ? 'أضف اللوحة إلى الحملة' : 'Add to campaign')}
+            aria-label={isSelected ? (ar ? 'إلغاء التحديد من الحملة' : 'Remove from campaign') : (ar ? 'أضف اللوحة إلى الحملة' : 'Add to campaign')}
           >
-            {isSelected ? <Check size={14} className="stroke-[2.5]" /> : <Plus size={14} className="stroke-[2.5]" />}
+            {isSelected ? <Check size={12} className="stroke-[2.5]" /> : <Plus size={12} className="stroke-[2.5]" />}
             <span>{isSelected ? (ar ? 'في حملتك' : 'In campaign') : (ar ? 'أضف للحملة' : 'Shortlist')}</span>
           </button>
         </div>
-
-        {(billboard.size || level || billboard.billboardType?.trim() || billboard.facesCount?.trim()) && (
-          <div className="card-specs">
+        {(billboard.size || level) && (
+          <div className="card-photo-band card-photo-band-bottom">
             {billboard.size && (
               <button
                 type="button"
@@ -158,7 +154,7 @@ export default function BillboardCard({
                 disabled={!onFilterBySize}
                 title={t('card.filter_by_size', { size: billboard.size })}
               >
-                <Ruler size={13} aria-hidden="true" />
+                <Ruler size={11} aria-hidden="true" />
                 <bdi>{billboard.size}</bdi>
               </button>
             )}
@@ -170,10 +166,17 @@ export default function BillboardCard({
                 disabled={!onFilterByLevel}
                 title={t('card.level_title', { level })}
               >
-                <Award size={13} aria-hidden="true" />
+                <Award size={11} aria-hidden="true" />
                 <span>{t('card.level', { level })}</span>
               </button>
             )}
+          </div>
+        )}
+      </div>
+
+      <div className="catalog-card-body">
+        {(billboard.billboardType?.trim() || billboard.facesCount?.trim()) && (
+          <div className="card-specs">
             {billboard.billboardType?.trim() && (
               <button
                 type="button"
