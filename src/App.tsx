@@ -560,7 +560,7 @@ export default function App() {
               const allSositSelected = range.sositTotal > 0 && range.sositSelected === range.sositTotal
               const label = option.value === 'available' && !filters.excludeSoonFromAvailable ? (ar ? 'متاح أو خلال 20 يومًا' : 'Available or within 20 days') : option.label.replace(/\s*\(\d+\)$/, '')
               return <div key={option.value} className={'availability-range' + (active ? ' is-active' : '')}>
-                <button className="availability-range-filter" aria-pressed={active} onClick={() => filters.toggleAvailability(option.value)}><span>{label}</span><strong>{range.total + range.sositTotal}</strong></button>
+                <button className="availability-range-filter" aria-pressed={active} onClick={() => filters.toggleAvailability(option.value)}><span>{label}</span><strong>{range.total}</strong></button>
                 <button className="availability-range-select" disabled={!range.total} aria-pressed={allSelected} onClick={() => togglePeriodSelection(option.value)}><CheckSquare size={16} /><span>{allSelected ? (ar ? 'إلغاء التحديد' : 'Deselect') : (ar ? 'تحديد النطاق' : 'Select range')}</span><bdi>{range.selected}/{range.total}</bdi></button>
                 {showSositSelect && range.sositTotal > 0 && <button className="availability-range-select availability-range-sosit" aria-pressed={allSositSelected} onClick={() => togglePeriodSelection(option.value, true)}><CheckSquare size={14} /><span>{allSositSelected ? (ar ? 'إلغاء السوسيت' : 'Deselect Sosit') : (ar ? 'تحديد السوسيت' : 'Select Sosit')}</span><bdi>{range.sositSelected}/{range.sositTotal}</bdi></button>}
               </div>
