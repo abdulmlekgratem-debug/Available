@@ -75,19 +75,16 @@
     <meta name="twitter:image:alt" content="الفارس الذهبي - لوحات إعلانية ولافتات طرقية | Golden Faris Outdoor Billboards" />
 
     <!-- Preload only critical font -->
-    <link rel="preload" href="/fonts/Doran-Bold.otf" as="font" type="font/otf" crossorigin>
+    <link rel="preload" href="/fonts/Doran-Bold.woff2" as="font" type="font/woff2" crossorigin>
     
     <!-- Google Fonts - Tajawal -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
     
     <style>
-      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-Regular.otf') format('opentype'); font-weight: 400; font-display: swap; }
-      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-Medium.otf') format('opentype'); font-weight: 500; font-display: swap; }
-      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
-      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-Bold.otf') format('opentype'); font-weight: 700; font-display: swap; }
-      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-ExtraBold.otf') format('opentype'); font-weight: 800; font-display: swap; }
+      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-Regular.woff2') format('woff2'), url('/fonts/Manrope-Regular.otf') format('opentype'); font-weight: 400; font-display: swap; }
+      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-Medium.woff2') format('woff2'), url('/fonts/Manrope-Medium.otf') format('opentype'); font-weight: 500; font-display: swap; }
+      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-SemiBold.woff2') format('woff2'), url('/fonts/Manrope-SemiBold.ttf') format('truetype'); font-weight: 600; font-display: swap; }
+      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-Bold.woff2') format('woff2'), url('/fonts/Manrope-Bold.otf') format('opentype'); font-weight: 700; font-display: swap; }
+      @font-face { font-family: 'Manrope'; src: url('/fonts/Manrope-ExtraBold.woff2') format('woff2'), url('/fonts/Manrope-ExtraBold.otf') format('opentype'); font-weight: 800; font-display: swap; }
       /* Critical CSS to prevent flash */
       body { margin: 0; background: hsl(220,20%,8%); color: hsl(45,90%,88%); font-family: 'Tajawal', sans-serif; direction: rtl; }
       html.light body { background: #f7f5ef; color: #1c1c1c; }
@@ -129,7 +126,6 @@
         } catch (e) { console.warn('GT init failed', e); }
       };
     </script>
-    <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script>
 
     <script type="module" src="/src/main.tsx"></script>
   </body>

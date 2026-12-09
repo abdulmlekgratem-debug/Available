@@ -4,7 +4,7 @@
 
 @font-face {
   font-family: 'Doran';
-  src: url('/fonts/Doran-Regular.otf') format('opentype');
+  src: url('/fonts/Doran-Regular.woff2') format('woff2'), url('/fonts/Doran-Regular.otf') format('opentype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -12,7 +12,7 @@
 
 @font-face {
   font-family: 'Doran';
-  src: url('/fonts/Doran-Medium.otf') format('opentype');
+  src: url('/fonts/Doran-Medium.woff2') format('woff2'), url('/fonts/Doran-Medium.otf') format('opentype');
   font-weight: 500;
   font-style: normal;
   font-display: swap;
@@ -20,7 +20,7 @@
 
 @font-face {
   font-family: 'Doran';
-  src: url('/fonts/Doran-Bold.otf') format('opentype');
+  src: url('/fonts/Doran-Bold.woff2') format('woff2'), url('/fonts/Doran-Bold.otf') format('opentype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -28,7 +28,7 @@
 
 @font-face {
   font-family: 'Doran';
-  src: url('/fonts/Doran-ExtraBold.otf') format('opentype');
+  src: url('/fonts/Doran-ExtraBold.woff2') format('woff2'), url('/fonts/Doran-ExtraBold.otf') format('opentype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
@@ -37,7 +37,7 @@
 /* Manrope Font - محمّل أيضاً من index.html، هنا فقط الأوزان الإضافية */
 @font-face {
   font-family: 'Manrope';
-  src: url('/fonts/Manrope-ExtraBold.otf') format('opentype');
+  src: url('/fonts/Manrope-ExtraBold.woff2') format('woff2'), url('/fonts/Manrope-ExtraBold.otf') format('opentype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;

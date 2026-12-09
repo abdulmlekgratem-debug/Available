@@ -31,12 +31,19 @@ const countBy = (values: string[]) => {
   return [...m.entries()].sort((a, b) => b[1] - a[1])
 }
 
+// The live sheet, fetched once per build; also shipped as the site's offline fallback copy.
+let fetchedWorkbook: Uint8Array | null = null
+
 async function loadRows(root: string, url?: string): Promise<Record<string, unknown>[]> {
   let wb: XLSX.WorkBook | null = null
   if (url) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(20000) })
-      if (res.ok) wb = XLSX.read(new Uint8Array(await res.arrayBuffer()), { type: 'array' })
+      if (res.ok) {
+        const bytes = new Uint8Array(await res.arrayBuffer())
+        wb = XLSX.read(bytes, { type: 'array' })
+        if (bytes.byteLength > 500) fetchedWorkbook = bytes
+      }
     } catch { /* نرجع للملف المحلي */ }
   }
   if (!wb) wb = XLSX.read(readFileSync(path.join(root, 'public', 'billboards.xlsx')), { type: 'buffer' })
@@ -73,7 +80,9 @@ ${s.types.length ? `<p>أنواع اللوحات: ${s.types.map(esc).join('، ')
 </main>`
 }
 
-export function seoPrerender(sheetUrl?: string): Plugin {
+const DEFAULT_SHEET_XLSX = 'https://docs.google.com/spreadsheets/d/1adhOR9DcIiu4Q63EH--TdMinnUU3QtEp/export?format=xlsx'
+
+export function seoPrerender(sheetUrl: string = DEFAULT_SHEET_XLSX): Plugin {
   let root = process.cwd()
   let html = ''
   return {
@@ -86,6 +95,10 @@ export function seoPrerender(sheetUrl?: string): Plugin {
       } catch (e) {
         this.warn('seo-prerender: تعذر إنشاء الملخص — ' + (e as Error).message)
       }
+    },
+    // Replace public/billboards.xlsx in the output with today's sheet, so the fallback is never stale.
+    generateBundle() {
+      if (fetchedWorkbook) this.emitFile({ type: 'asset', fileName: 'billboards.xlsx', source: fetchedWorkbook })
     },
     transformIndexHtml(source) {
       return html ? source.replace('<div id="root"></div>', `<div id="root">${html}</div>`) : source

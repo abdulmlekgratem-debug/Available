@@ -176,7 +176,7 @@ function LeafletMapComponent({
     companyMarker.bindPopup(`
       <div style="
         padding: 16px;
-        font-family: 'Tajawal', 'Manrope', sans-serif;
+        font-family: 'Manrope', 'Doran', sans-serif;
         direction: rtl;
         text-align: center;
         min-width: 220px;

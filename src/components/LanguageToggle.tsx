@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
+import { hasTranslateCookie, loadGoogleTranslate } from '@/utils/googleTranslate'
 
 // Set Google Translate cookie so dynamic Arabic content (from Google Sheet)
 // gets auto-translated to the chosen language on reload.
@@ -44,12 +45,15 @@ export default function LanguageToggle({ theme }: LanguageToggleProps) {
   useEffect(() => {
     const hasEn = document.cookie.includes('googtrans=/ar/en')
     if (hasEn && !i18n.language?.startsWith('en')) i18n.changeLanguage('en')
+    if (hasTranslateCookie()) loadGoogleTranslate()
   }, [i18n])
 
   const handleToggle = () => {
     const target = next === 'en' ? 'en' : ''
     i18n.changeLanguage(next)
     setGoogTransCookie(target)
+    // The translator reads the cookie when it starts, so loading it now translates the page.
+    if (target) loadGoogleTranslate()
 
     // Try inline trigger first (avoids reload flash if widget is ready)
     const triggered = target ? triggerGoogleTranslate('en') : triggerGoogleTranslate('ar')

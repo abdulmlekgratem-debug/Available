@@ -72,30 +72,37 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
  * تحميل workbook من الإنترنت (XLSX مباشرة - يحتوي جميع الصفحات)
  */
 async function fetchWorkbook(): Promise<XLSX.WorkBook> {
-  // 1) محاولة XLSX أولاً (يحتوي جميع الصفحات)
+  // 1) The live Google sheet (all tabs). Google can be slow or unreachable on some networks,
+  //    so don't keep the visitor waiting long before using the copy shipped with the site.
   try {
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 20000)
+    const timeout = setTimeout(() => controller.abort(), 9000)
     const res = await fetch(XLSX_URL, { signal: controller.signal })
-    clearTimeout(timeout)
     if (res.ok) {
       const buffer = await res.arrayBuffer()
+      clearTimeout(timeout)
       if (buffer.byteLength > 500) {
-        // حفظ كـ base64 في sessionStorage
         saveToCache('xlsx', arrayBufferToBase64(buffer))
         return (await loadXlsx()).read(buffer, { type: 'array' })
       }
     }
+    clearTimeout(timeout)
   } catch {
-    // فشل XLSX
+    // Google timed out or failed: fall through to the bundled copy.
   }
 
-  // 2) محاولة CSV كبديل (صفحة واحدة فقط)
+  // 2) The copy bundled with the site (refreshed from the sheet at every build).
+  //    Not cached, so the next visit tries the live sheet again.
   try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 15000)
+    const res = await fetch(`${import.meta.env.BASE_URL}billboards.xlsx`)
+    if (res.ok) return (await loadXlsx()).read(await res.arrayBuffer(), { type: 'array' })
+  } catch { /* try CSV below */ }
+
+  // 3) Last resort: the CSV export (first tab only).
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 15000)
+  try {
     const res = await fetch(SHEET_URL, { signal: controller.signal })
-    clearTimeout(timeout)
     if (res.ok) {
       const csvText = await res.text()
       if (csvText.length > 100) {
@@ -103,23 +110,10 @@ async function fetchWorkbook(): Promise<XLSX.WorkBook> {
         return (await loadXlsx()).read(csvText, { type: 'string' })
       }
     }
-  } catch {
-    // فشل CSV
+  } finally {
+    clearTimeout(timeout)
   }
-
-  // 3) ملف محلي كآخر ملاذ
-  let res: Response | null = null
-  try {
-    res = await fetch('./billboards.xlsx')
-  } catch {}
-  if (!res || !res.ok) {
-    try {
-      res = await fetch('/billboards.xlsx')
-    } catch {}
-  }
-  if (!res || !res.ok) throw new Error('فشل تحميل البيانات من جميع المصادر')
-  const buffer = await res.arrayBuffer()
-  return (await loadXlsx()).read(buffer, { type: 'array' })
+  throw new Error('فشل تحميل البيانات من جميع المصادر')
 }
 
 /**

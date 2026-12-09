@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, MapPin, Map, Check, Pause, Play } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { handleImageFallback } from '@/utils/imageFallback'
+import { handleImageFallback, cardThumbnail } from '@/utils/imageFallback'
 import { loadCitySlides } from '../services/mediaService'
 import { WHATSAPP_BASE_URL } from '@/constants/contact'
 import { Billboard } from '@/types'
@@ -32,6 +32,9 @@ export default function HeroSlider({ totalBillboards, billboards = [], onScrollT
   const [pageVisible, setPageVisible] = useState(true)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
+  // Fetch the next slide only once the page has settled, so the first view isn't competing for bandwidth.
+  const [warm, setWarm] = useState(false)
+  useEffect(() => { const t = window.setTimeout(() => setWarm(true), 5000); return () => window.clearTimeout(t) }, [])
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     const updateMotion = () => setReducedMotion(media.matches)
@@ -51,7 +54,7 @@ export default function HeroSlider({ totalBillboards, billboards = [], onScrollT
     let active = true
     loadCitySlides().then(data => {
       if (active && data.length) {
-        setSlides(data.map(slide => ({ src: slide.imageUrl, name: slide.cityName })))
+        setSlides(data.map(slide => ({ src: cardThumbnail(slide.imageUrl, 1600), name: slide.cityName })))
         setIndex(0)
       }
     }).catch(() => { /* Keep local city photographs if remote slides are unavailable. */ })
@@ -70,7 +73,7 @@ export default function HeroSlider({ totalBillboards, billboards = [], onScrollT
         onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
         onFocusCapture={() => setFocused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false) }}>
         <div className="hero-slides" aria-hidden="true">
-          {slides.map((slide, i) => <div key={slide.src + i} className={'hero-slide' + (i === index ? ' is-active' : '')}><img src={i === index || i === (index + 1) % slides.length ? slide.src : undefined} alt="" loading={i === 0 ? 'eager' : 'lazy'} {...{ fetchpriority: i === 0 ? 'high' : 'auto' }} onError={e => handleImageFallback(e, '/city/tripoli.jpg')} /></div>)}
+          {slides.map((slide, i) => <div key={slide.src + i} className={'hero-slide' + (i === index ? ' is-active' : '')}><img src={i === index || (warm && i === (index + 1) % slides.length) ? slide.src : undefined} alt="" loading={i === 0 ? 'eager' : 'lazy'} {...{ fetchpriority: i === 0 ? 'high' : 'auto' }} onError={e => handleImageFallback(e, '/city/tripoli.jpg')} /></div>)}
         </div>
         <div className="hero-scrim" />
         <div className="page-width hero-content-layout">

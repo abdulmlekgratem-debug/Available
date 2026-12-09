@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     mode === 'development' && componentTagger(),
-    seoPrerender(loadEnv(mode, __dirname, 'VITE_').VITE_SHEET_XLSX_URL),
+    seoPrerender(loadEnv(mode, __dirname, 'VITE_').VITE_SHEET_XLSX_URL || undefined),
   ].filter(Boolean),
   server: {
     host: '0.0.0.0',
