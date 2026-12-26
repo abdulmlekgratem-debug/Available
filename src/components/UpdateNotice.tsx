@@ -1,37 +1,46 @@
-import { RefreshCw, Sparkles, Phone } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-import { WHATSAPP_BASE_URL } from "@/constants/contact";
+import { useState } from 'react'
+import { Info, MessageCircle, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { WHATSAPP_BASE_URL } from '@/constants/contact'
 
 export default function UpdateNotice() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation()
+  const ar = i18n.language.startsWith('ar')
+  const [dismissed, setDismissed] = useState(false)
+
+  if (dismissed) return null
+
   return (
-    <div id="update-notice-banner" className="relative overflow-hidden bg-gradient-to-r from-primary/15 via-card/80 to-primary/15 border-y border-primary/30 backdrop-blur-sm">
-      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-primary/10 to-transparent animate-pulse" style={{ animationDuration: '3s' }} />
-      <div className="container mx-auto px-4 py-3 md:py-4 relative">
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-center">
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <RefreshCw className="w-5 h-5 md:w-6 md:h-6 text-primary" style={{ animation: 'spin 4s linear infinite' }} />
-              <div className="absolute inset-0 bg-primary/30 blur-md rounded-full" />
-            </div>
-            <Sparkles className="w-4 h-4 md:w-5 md:h-5 text-primary/80" />
-          </div>
-          <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-2">
-            <p className="text-sm md:text-base font-bold text-primary">{t('update.data_updating')}</p>
-            <span className="hidden sm:block text-primary/50">•</span>
-            <p className="text-xs md:text-sm text-foreground/80">{t('update.contact_for_offers')}</p>
-          </div>
+    <div id="update-notice-banner" className="update-strip" dir={ar ? 'rtl' : 'ltr'}>
+      <div className="page-width update-strip-inner">
+        <div className="update-strip-copy">
+          <Info size={16} className="update-strip-icon" aria-hidden="true" />
+          <p>
+            <strong>{t('update.data_updating')}</strong>
+            <span className="update-strip-sep" aria-hidden="true">·</span>
+            <span>{t('update.contact_for_offers')}</span>
+          </p>
+        </div>
+        <div className="update-strip-actions">
           <a
             href={WHATSAPP_BASE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-primary/20 hover:bg-primary/30 border border-primary/40 rounded-full text-xs md:text-sm font-medium text-primary transition-all duration-300 hover:scale-105"
+            className="update-strip-cta"
           >
-            <Phone className="w-3.5 h-3.5" />
+            <MessageCircle size={14} aria-hidden="true" />
             <span>{t('update.contact_now')}</span>
           </a>
+          <button
+            type="button"
+            className="update-strip-close"
+            onClick={() => setDismissed(true)}
+            aria-label={ar ? 'إخفاء التنبيه' : 'Dismiss notice'}
+          >
+            <X size={15} />
+          </button>
         </div>
       </div>
     </div>
-  );
+  )
 }

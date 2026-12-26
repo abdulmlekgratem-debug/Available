@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next"
 import { formatExpiryDate } from "@/utils/dateUtils"
 import { escapeHtml } from "@/utils/escapeHtml"
 import { WHATSAPP_NUMBER, WHATSAPP_BASE_URL } from "@/constants/contact"
-import { Search, MessageCircle, CheckSquare, RefreshCw, WifiOff, ChevronUp, ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react"
+import { Search, MessageCircle, CheckSquare, RefreshCw, WifiOff, ChevronUp, ChevronLeft, ChevronRight, Eye, EyeOff, Grid, List } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/hooks/use-toast"
 
@@ -101,12 +101,15 @@ export default function App() {
   const [showMapPanel, setShowMapPanel] = useState(false)
   const [isMapFullscreen, setIsMapFullscreen] = useState(false)
   const [showScrollTop, setShowScrollTop] = useState(false)
+  const [showFloatingWa, setShowFloatingWa] = useState(false)
 
   useEffect(() => {
     const handleScroll = () => {
       setShowScrollTop(window.scrollY > 800)
+      setShowFloatingWa(window.scrollY > 360)
     }
     window.addEventListener("scroll", handleScroll, { passive: true })
+    handleScroll()
     return () => window.removeEventListener("scroll", handleScroll)
   }, [])
 
@@ -527,8 +530,6 @@ export default function App() {
             levels={filters.levels}
             selectedAvailability={filters.selectedAvailability}
             setSelectedAvailability={filters.setSelectedAvailability}
-            viewMode={viewMode}
-            setViewMode={setViewMode}
             showMap={showMap}
             setShowMap={setShowMap}
             municipalities={filters.municipalities}
@@ -561,8 +562,27 @@ export default function App() {
         )}
 
         <div className="availability-toolbar">
-          <div className="availability-heading"><div><h3>{ar ? 'التوفر والتحديد السريع' : 'Availability & quick selection'}</h3><p>{ar ? 'الأعداد والتحديد حسب المدينة والمنطقة والمقاس والبحث المطبّق.' : 'Counts and selections respect your city, area, size and search filters.'}</p></div>
-            {(selectionByPeriod.all?.sositTotal ?? 0) > 0 && <button type="button" className="quiet-button sosit-toggle" aria-pressed={showSositSelect} onClick={() => setShowSositSelect(v => !v)}>{showSositSelect ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}<span>{showSositSelect ? (ar ? 'إخفاء تحديد السوسيت' : 'Hide Sosit selection') : (ar ? 'إظهار تحديد السوسيت' : 'Show Sosit selection')}</span><bdi>{selectionByPeriod.all.sositTotal}</bdi></button>}
+          <div className="availability-heading">
+            <div>
+              <h3>{ar ? 'التوفر والتحديد السريع' : 'Availability & quick selection'}</h3>
+              <p>{ar ? 'الأعداد والتحديد حسب المدينة والمنطقة والمقاس والبحث المطبّق.' : 'Counts and selections respect your city, area, size and search filters.'}</p>
+            </div>
+            <div className="availability-heading-tools">
+              {(selectionByPeriod.all?.sositTotal ?? 0) > 0 && (
+                <button type="button" className="quiet-button sosit-toggle" aria-pressed={showSositSelect} onClick={() => setShowSositSelect(v => !v)}>
+                  {showSositSelect ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                  <span>{showSositSelect ? (ar ? 'إخفاء السوسيت' : 'Hide Sosit') : (ar ? 'تحديد السوسيت' : 'Sosit selection')}</span>
+                  <bdi>{selectionByPeriod.all.sositTotal}</bdi>
+                </button>
+              )}
+              <div className="catalog-density">
+                <DisplayModeToggle mode={displayMode.mode} onToggle={displayMode.toggleMode} />
+                <label className="desktop-density" aria-label={ar ? 'كروت في الصف' : 'Cards per row'}>
+                  <span>{ar ? 'في الصف' : 'Per row'}</span>
+                  <select value={cardsPerRow} onChange={e => setCardsPerRow(Number(e.target.value))}>{[3, 4, 5, 6].map(n => <option key={n}>{n}</option>)}</select>
+                </label>
+              </div>
+            </div>
           </div>
           <div className="availability-range-grid">
             {[{ value: 'all', label: ar ? 'جميع اللوحات' : 'All billboards' }, ...filters.availabilityOptions].map(option => {
@@ -578,7 +598,6 @@ export default function App() {
               </div>
             })}
           </div>
-          <div className="catalog-density"><span>{ar ? 'كثافة الكروت' : 'Card density'}</span><DisplayModeToggle mode={displayMode.mode} onToggle={displayMode.toggleMode} /><label className="desktop-density">{ar ? 'كروت في الصف' : 'Cards per row'}<select value={cardsPerRow} onChange={e => setCardsPerRow(Number(e.target.value))}>{[3, 4, 5, 6].map(n => <option key={n}>{n}</option>)}</select></label></div>
         </div>
         <div className="results-summary">
           <p className="rs-count" aria-live="polite"><b>{filteredBillboards.length}</b><span>{ar ? 'لوحة' : 'billboards'}</span><small>{ar ? `يُعرض ${paginatedBillboards.length}` : `showing ${paginatedBillboards.length}`}</small></p>
@@ -619,15 +638,21 @@ export default function App() {
             </div>
           )}
 
-          <button className="quiet-button rs-select" disabled={!filteredBillboards.length} aria-pressed={filteredBillboards.length > 0 && filteredBillboards.every(b => selectedBillboards.has(b.id))} onClick={() => {
-            const ids = filteredBillboards.map(b => b.id)
-            const all = ids.length > 0 && ids.every(id => selectedBillboards.has(id))
-            setSelectedBillboards(previous => {
-              const selection = new Set(previous)
-              ids.forEach(id => all ? selection.delete(id) : selection.add(id))
-              return selection
-            })
-          }}><CheckSquare size={17} />{filteredBillboards.length > 0 && filteredBillboards.every(b => selectedBillboards.has(b.id)) ? (ar ? 'إلغاء تحديد النتائج' : 'Deselect results') : (ar ? 'تحديد الكل' : 'Select all')}</button>
+          <div className="rs-actions">
+            <div className="view-switch" role="group" aria-label={ar ? 'طريقة عرض اللوحات' : 'Billboard layout'}>
+              <button type="button" aria-pressed={viewMode === 'grid'} aria-label={ar ? 'عرض شبكي' : 'Grid view'} title={ar ? 'عرض شبكي' : 'Grid view'} onClick={() => setViewMode('grid')}><Grid size={16} /></button>
+              <button type="button" aria-pressed={viewMode === 'list'} aria-label={ar ? 'عرض قائمة' : 'List view'} title={ar ? 'عرض قائمة' : 'List view'} onClick={() => setViewMode('list')}><List size={17} /></button>
+            </div>
+            <button type="button" className="quiet-button rs-select" disabled={!filteredBillboards.length} aria-pressed={filteredBillboards.length > 0 && filteredBillboards.every(b => selectedBillboards.has(b.id))} onClick={() => {
+              const ids = filteredBillboards.map(b => b.id)
+              const all = ids.length > 0 && ids.every(id => selectedBillboards.has(id))
+              setSelectedBillboards(previous => {
+                const selection = new Set(previous)
+                ids.forEach(id => all ? selection.delete(id) : selection.add(id))
+                return selection
+              })
+            }}><CheckSquare size={17} /><span>{filteredBillboards.length > 0 && filteredBillboards.every(b => selectedBillboards.has(b.id)) ? (ar ? 'إلغاء التحديد' : 'Deselect all') : (ar ? 'تحديد الكل' : 'Select all')}</span></button>
+          </div>
         </div>
         {!isMapFullscreen && !showMapPanel && !selectedImage && !showSelectedPrintDialog && !showPrintDialog && (
           <CampaignDock
@@ -781,8 +806,8 @@ export default function App() {
         )}
       </main>
 
-      {!isMapFullscreen && !showMapPanel && selectedBillboards.size === 0 && (
-        <div className="fixed bottom-4 right-4 md:bottom-6 md:right-6 z-50">
+      {!isMapFullscreen && !showMapPanel && selectedBillboards.size === 0 && showFloatingWa && (
+        <div className="fixed bottom-4 end-4 md:bottom-6 md:end-6 z-50">
           <a
             aria-label={ar ? "تواصل عبر واتساب" : "Contact on WhatsApp"}
             href={`${WHATSAPP_BASE_URL}?text=${encodeURIComponent('مرحباً، أريد الاستفسار عن اللوحات الإعلانية المتاحة')}`}
@@ -799,7 +824,7 @@ export default function App() {
       {!isMapFullscreen && !showMapPanel && selectedBillboards.size === 0 && showScrollTop && (
         <button
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="fixed bottom-20 right-4 md:bottom-24 md:right-6 z-50 w-11 h-11 bg-card/90 hover:bg-primary/20 border border-primary/30 hover:border-primary/60 text-primary rounded-full shadow-lg hover:shadow-gold backdrop-blur-md flex items-center justify-center transition-all duration-300 hover:scale-110"
+          className="fixed bottom-20 end-4 md:bottom-24 md:end-6 z-50 w-11 h-11 bg-card/90 hover:bg-primary/20 border border-primary/30 hover:border-primary/60 text-primary rounded-full shadow-lg hover:shadow-gold backdrop-blur-md flex items-center justify-center transition-all duration-300 hover:scale-110"
           aria-label="العودة للأعلى"
           title="العودة للأعلى"
         >
@@ -822,7 +847,7 @@ export default function App() {
         onToggleSelection={toggleBillboardSelection}
       />
 
-      {!isMapFullscreen && !loading && <DeferredSection><Suspense fallback={null}><div className="page-width insights-section"><StatsSection billboards={billboards} sizeOrder={filters.sizes} municipalityOrder={filters.municipalities} id="stats-section" /></div></Suspense></DeferredSection>}
+      {!isMapFullscreen && !loading && <div id="stats-section" className="page-width insights-section scroll-mt-24"><DeferredSection><Suspense fallback={null}><StatsSection billboards={billboards} sizeOrder={filters.sizes} municipalityOrder={filters.municipalities} /></Suspense></DeferredSection></div>}
       {!isMapFullscreen && <HowItWorks />}
       {!isMapFullscreen && <DeferredSection><Suspense fallback={null}><ClientLogos /></Suspense></DeferredSection>}
       {!isMapFullscreen && <FinalCTA />}

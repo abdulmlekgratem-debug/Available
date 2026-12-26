@@ -123,27 +123,15 @@ export default function BillboardCard({
             onError={handleImageFallback}
           />
         </button>
-        {/* Small pills on the photo corners; no gradient so the photo stays clear */}
+
+        {/* Clean status & specs pills on photo corners */}
         <div className="card-photo-band">
           <span className={'catalog-status status-' + status}>
             <span />
             {statusLabel}
           </span>
-          <button
-            type="button"
-            className={'card-select-btn' + (isSelected ? ' is-selected' : '')}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleSelection(billboard.id)
-            }}
-            aria-pressed={isSelected}
-            title={isSelected ? (ar ? 'إلغاء التحديد من الحملة' : 'Remove from campaign') : (ar ? 'أضف اللوحة إلى الحملة' : 'Add to campaign')}
-            aria-label={isSelected ? (ar ? 'إلغاء التحديد من الحملة' : 'Remove from campaign') : (ar ? 'أضف اللوحة إلى الحملة' : 'Add to campaign')}
-          >
-            {isSelected ? <Check size={12} className="stroke-[2.5]" /> : <Plus size={12} className="stroke-[2.5]" />}
-            <span>{isSelected ? (ar ? 'في حملتك' : 'In campaign') : (ar ? 'أضف للحملة' : 'Shortlist')}</span>
-          </button>
         </div>
+
         {(billboard.size || level) && (
           <div className="card-photo-band card-photo-band-bottom">
             {billboard.size && (
@@ -154,7 +142,7 @@ export default function BillboardCard({
                 disabled={!onFilterBySize}
                 title={t('card.filter_by_size', { size: billboard.size })}
               >
-                <Ruler size={11} aria-hidden="true" />
+                <Ruler size={12} aria-hidden="true" />
                 <bdi>{billboard.size}</bdi>
               </button>
             )}
@@ -166,7 +154,7 @@ export default function BillboardCard({
                 disabled={!onFilterByLevel}
                 title={t('card.level_title', { level })}
               >
-                <Award size={11} aria-hidden="true" />
+                <Award size={12} aria-hidden="true" />
                 <span>{t('card.level', { level })}</span>
               </button>
             )}
@@ -175,30 +163,38 @@ export default function BillboardCard({
       </div>
 
       <div className="catalog-card-body">
-        {(billboard.billboardType?.trim() || billboard.facesCount?.trim()) && (
-          <div className="card-specs">
-            {billboard.billboardType?.trim() && (
-              <button
-                type="button"
-                className="card-spec"
-                onClick={() => onFilterByType?.(billboard.billboardType)}
-                disabled={!onFilterByType}
-                title={ar ? `تصفية حسب: ${billboard.billboardType}` : `Filter by: ${billboard.billboardType}`}
-              >
-                <Layers size={13} aria-hidden="true" />
-                <span>{billboard.billboardType}</span>
-              </button>
-            )}
-            {billboard.facesCount?.trim() && (
-              <span className="card-spec card-spec-plain">{billboard.facesCount}</span>
-            )}
-          </div>
-        )}
+        <div className="card-specs">
+          {billboard.billboardType?.trim() && (
+            <button
+              type="button"
+              className="card-spec"
+              onClick={() => onFilterByType?.(billboard.billboardType)}
+              disabled={!onFilterByType}
+              title={ar ? `تصفية حسب: ${billboard.billboardType}` : `Filter by: ${billboard.billboardType}`}
+            >
+              <Layers size={13} aria-hidden="true" />
+              <span>{billboard.billboardType}</span>
+            </button>
+          )}
+          {billboard.facesCount?.trim() && (
+            <span className="card-spec card-spec-plain">{billboard.facesCount}</span>
+          )}
+          <button
+            type="button"
+            className="card-code-inline"
+            onClick={copyCode}
+            title={copied ? (ar ? 'تم النسخ!' : 'Copied!') : (ar ? 'نسخ كود اللوحة' : 'Copy billboard code')}
+            aria-label={(ar ? 'نسخ كود اللوحة ' : 'Copy billboard code ') + (billboard.name || billboard.id)}
+          >
+            <bdi>{billboard.name || billboard.id}</bdi>
+            {copied ? <Check size={12} className="stroke-[2.5]" /> : <Copy size={12} />}
+          </button>
+        </div>
 
         <h3 title={location}>{location}</h3>
 
         <div className="catalog-location" aria-label={ar ? 'المنطقة والبلدية والمدينة' : 'Area, municipality and city'}>
-          <MapPin size={13} aria-hidden="true" />
+          <MapPin size={14} aria-hidden="true" />
           {[
             { value: billboard.area, label: ar ? 'المنطقة' : 'Area', handler: onFilterByArea },
             { value: billboard.municipality, label: ar ? 'البلدية' : 'Municipality', handler: onFilterByMunicipality },
@@ -214,12 +210,13 @@ export default function BillboardCard({
         <div className="catalog-card-actions">
           <button
             type="button"
-            className="card-code-btn"
-            onClick={copyCode}
-            title={copied ? (ar ? 'تم النسخ!' : 'Copied!') : (ar ? 'نسخ كود اللوحة' : 'Copy billboard code')}
+            className={'brand-button card-action-shortlist' + (isSelected ? ' is-selected' : '')}
+            onClick={() => onToggleSelection(billboard.id)}
+            aria-pressed={isSelected}
+            title={isSelected ? (ar ? 'إلغاء التحديد من الحملة' : 'Remove from campaign') : (ar ? 'أضف اللوحة إلى الحملة' : 'Add to campaign')}
           >
-            <bdi>{billboard.name || billboard.id}</bdi>
-            {copied ? <Check size={13} className="stroke-[2.5]" /> : <Copy size={13} />}
+            {isSelected ? <Check size={16} className="stroke-[2.5]" /> : <Plus size={16} className="stroke-[2.5]" />}
+            <span>{isSelected ? (ar ? 'ضمن حملتك' : 'In campaign') : (ar ? 'أضف للحملة' : 'Add to campaign')}</span>
           </button>
           <button
             type="button"
@@ -228,7 +225,7 @@ export default function BillboardCard({
             title={ar ? 'عرض تفاصيل وموقع اللوحة على الخريطة' : 'View on map'}
           >
             <Navigation size={15} />
-            <span>{ar ? 'على الخريطة' : 'On map'}</span>
+            <span>{ar ? 'الخريطة' : 'Map'}</span>
           </button>
         </div>
       </div>

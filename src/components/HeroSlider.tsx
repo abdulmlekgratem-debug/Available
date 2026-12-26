@@ -73,7 +73,22 @@ export default function HeroSlider({ totalBillboards, billboards = [], onScrollT
         onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
         onFocusCapture={() => setFocused(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false) }}>
         <div className="hero-slides" aria-hidden="true">
-          {slides.map((slide, i) => <div key={slide.src + i} className={'hero-slide' + (i === index ? ' is-active' : '')}><img src={i === index || (warm && i === (index + 1) % slides.length) ? slide.src : undefined} alt="" loading={i === 0 ? 'eager' : 'lazy'} {...{ fetchpriority: i === 0 ? 'high' : 'auto' }} onError={e => handleImageFallback(e, '/city/tripoli.jpg')} /></div>)}
+          {slides.map((slide, i) => {
+            const shouldLoad = i === index || (warm && i === (index + 1) % slides.length)
+            return (
+              <div key={slide.src + i} className={'hero-slide' + (i === index ? ' is-active' : '')}>
+                {shouldLoad && (
+                  <img
+                    src={slide.src}
+                    alt=""
+                    loading={i === 0 ? 'eager' : 'lazy'}
+                    {...{ fetchpriority: i === 0 ? 'high' : 'auto' }}
+                    onError={e => handleImageFallback(e, '/city/tripoli.jpg')}
+                  />
+                )}
+              </div>
+            )
+          })}
         </div>
         <div className="hero-scrim" />
         <div className="page-width hero-content-layout">

@@ -174,7 +174,7 @@ body {
   font-family: 'Doran', 'Manrope', 'Tajawal', 'Inter', sans-serif;
   background: hsl(var(--background));
   color: hsl(var(--foreground));
-  direction: rtl;
+  direction: inherit;
   min-height: 100vh;
   transition: background-color 0.3s ease, color 0.3s ease;
 }

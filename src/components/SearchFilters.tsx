@@ -1,4 +1,4 @@
-import { Search, Grid, List, FileDown, FileSpreadsheet, Map, RotateCcw, Locate, Loader2, X } from "lucide-react"
+import { Search, FileDown, FileSpreadsheet, Map, RotateCcw, Locate, Loader2, X, SlidersHorizontal, ChevronDown } from "lucide-react"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -20,8 +20,6 @@ interface SearchFiltersProps {
   levels: string[]
   selectedAvailability: string[]
   setSelectedAvailability?: (availability: string[]) => void
-  viewMode: "grid" | "list"
-  setViewMode: (mode: "grid" | "list") => void
   showMap: boolean
   setShowMap: (show: boolean) => void
   municipalities: string[]
@@ -37,12 +35,23 @@ interface SearchFiltersProps {
   onClearNearby?: () => void
 }
 
-
 export default function SearchFilters(p: SearchFiltersProps) {
   const { t, i18n } = useTranslation()
   const ar = i18n.language.startsWith('ar')
   const [isLocating, setIsLocating] = useState(false)
-  const count = p.selectedMunicipalities.length + p.selectedCities.length + p.selectedAreas.length + p.selectedSizes.length + p.selectedLevels.length + (p.searchTerm ? 1 : 0) + (p.isNearbyActive ? 1 : 0) + (p.selectedAvailability.some(v => v !== 'all') ? 1 : 0)
+  const [showAdvanced, setShowAdvanced] = useState(false)
+
+  const advancedCount = p.selectedMunicipalities.length + p.selectedAreas.length + p.selectedLevels.length
+  const count =
+    p.selectedMunicipalities.length +
+    p.selectedCities.length +
+    p.selectedAreas.length +
+    p.selectedSizes.length +
+    p.selectedLevels.length +
+    (p.searchTerm ? 1 : 0) +
+    (p.isNearbyActive ? 1 : 0) +
+    (p.selectedAvailability.some(v => v !== 'all') ? 1 : 0)
+
   const clear = () => {
     p.setSearchTerm('')
     p.setSelectedMunicipalities([])
@@ -53,6 +62,7 @@ export default function SearchFilters(p: SearchFiltersProps) {
     p.setSelectedAvailability?.(['all'])
     p.onClearNearby?.()
   }
+
   const nearby = () => {
     if (!navigator.geolocation) {
       toast({ title: t('search.location_error_default'), description: t('search.location_error_unavailable'), variant: 'destructive' })
@@ -64,35 +74,137 @@ export default function SearchFilters(p: SearchFiltersProps) {
       p.onNearbyFilter?.(position.coords.latitude, position.coords.longitude, 10)
     }, error => {
       setIsLocating(false)
-      toast({ title: t('search.location_error_default'), description: t(error.code === 1 ? 'search.location_error_permission' : error.code === 3 ? 'search.location_error_timeout' : 'search.location_error_unavailable'), variant: 'destructive' })
+      toast({
+        title: t('search.location_error_default'),
+        description: t(error.code === 1 ? 'search.location_error_permission' : error.code === 3 ? 'search.location_error_timeout' : 'search.location_error_unavailable'),
+        variant: 'destructive',
+      })
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 })
   }
+
   return (
     <section className="catalog-search" aria-labelledby="catalog-heading" dir={ar ? 'rtl' : 'ltr'}>
       <div className="catalog-heading">
-        <div><span className="vx-kicker">{ar ? 'شبكة لوحاتنا' : 'Our network'}</span><h2 id="catalog-heading" className="vx-title">{ar ? <>اللوحات <em>الإعلانية</em></> : <>Our <em>billboards</em></>}</h2></div>
-        <button type="button" className="brand-button catalog-map-toggle" onClick={() => p.setShowMap(!p.showMap)} aria-pressed={p.showMap}><Map size={20} aria-hidden="true" /><span>{p.showMap ? t('search.hide_map') : t('search.show_map')}</span></button>
+        <div>
+          <span className="vx-kicker">{ar ? 'شبكة لوحاتنا' : 'Our network'}</span>
+          <h2 id="catalog-heading" className="vx-title">
+            {ar ? <>اللوحات <em>الإعلانية</em></> : <>Our <em>billboards</em></>}
+          </h2>
+        </div>
+        <button
+          type="button"
+          className="brand-button catalog-map-toggle"
+          onClick={() => p.setShowMap(!p.showMap)}
+          aria-pressed={p.showMap}
+        >
+          <Map size={20} aria-hidden="true" />
+          <span>{p.showMap ? t('search.hide_map') : t('search.show_map')}</span>
+        </button>
       </div>
+
       <div className="search-surface">
         <div className="search-main-fields">
-          <div className="search-keyword"><label htmlFor="billboard-search-input">{t('search.label')}</label><div className="search-input-wrap"><Search size={19} /><input id="billboard-search-input" type="search" value={p.searchTerm} placeholder={ar ? 'رقم اللوحة، المنطقة، أو أقرب معلم…' : 'Billboard code, area, or landmark…'} onChange={e => p.setSearchTerm(e.target.value)} autoComplete="off" />{p.searchTerm && <button onClick={() => p.setSearchTerm('')} aria-label={t('search.clear_search')}><X size={17} /></button>}</div></div>
-          <div className="search-field"><span id="city-filter-label">{t('search.city')}</span><MultiSelect labelId="city-filter-label" values={p.selectedCities} onValuesChange={p.setSelectedCities} options={p.cities} allLabel={t('search.all_cities')} /></div>
-          <div className="search-field"><span id="size-filter-label">{t('search.size')}</span><MultiSelect labelId="size-filter-label" values={p.selectedSizes} onValuesChange={p.setSelectedSizes} options={p.sizes} allLabel={t('search.all_sizes')} /></div>
+          <div className="search-keyword">
+            <label htmlFor="billboard-search-input">{t('search.label')}</label>
+            <div className="search-input-wrap">
+              <Search size={19} aria-hidden="true" />
+              <input
+                id="billboard-search-input"
+                type="search"
+                value={p.searchTerm}
+                placeholder={ar ? 'رقم اللوحة، المنطقة، أو أقرب معلم…' : 'Billboard code, area, or landmark…'}
+                onChange={e => p.setSearchTerm(e.target.value)}
+                autoComplete="off"
+              />
+              {p.searchTerm && (
+                <button type="button" onClick={() => p.setSearchTerm('')} aria-label={t('search.clear_search')}>
+                  <X size={17} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="search-field">
+            <span id="city-filter-label">{t('search.city')}</span>
+            <MultiSelect labelId="city-filter-label" values={p.selectedCities} onValuesChange={p.setSelectedCities} options={p.cities} allLabel={t('search.all_cities')} />
+          </div>
+
+          <div className="search-field">
+            <span id="size-filter-label">{t('search.size')}</span>
+            <MultiSelect labelId="size-filter-label" values={p.selectedSizes} onValuesChange={p.setSelectedSizes} options={p.sizes} allLabel={t('search.all_sizes')} />
+          </div>
         </div>
-        <div className="search-advanced" id="advanced-filters">
-          <div className="search-field"><span id="municipality-filter-label">{t('search.municipality')}</span><MultiSelect labelId="municipality-filter-label" values={p.selectedMunicipalities} onValuesChange={p.setSelectedMunicipalities} options={p.municipalities} allLabel={t('search.all_municipalities')} /></div>
-          <div className="search-field"><span id="level-filter-label">{t('search.level')}</span><MultiSelect labelId="level-filter-label" values={p.selectedLevels} onValuesChange={p.setSelectedLevels} options={p.levels} allLabel={t('search.all_levels')} /></div>
-          <div className="search-field"><span id="area-filter-label">{t('search.area')}</span><MultiSelect labelId="area-filter-label" values={p.selectedAreas} onValuesChange={p.setSelectedAreas} options={p.areas} allLabel={t('search.all_areas')} /></div>
-          <div className="search-export"><span>{ar ? 'تصدير نتائج البحث' : 'Export search results'}</span><div><button className="quiet-button" onClick={p.onPrint}><FileDown size={16} />PDF</button>{p.onExcel && <button className="quiet-button" onClick={p.onExcel}><FileSpreadsheet size={16} />Excel</button>}</div></div>
-        </div>
+
         <div className="search-tools">
+          <button
+            type="button"
+            className="quiet-button search-advanced-toggle"
+            aria-expanded={showAdvanced}
+            aria-controls="advanced-filters"
+            onClick={() => setShowAdvanced(v => !v)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            <span>{ar ? 'فلاتر متقدمة' : 'More filters'}</span>
+            {advancedCount > 0 && <span className="filter-count is-accent">{advancedCount}</span>}
+            <ChevronDown size={15} className={'search-chevron' + (showAdvanced ? ' is-open' : '')} aria-hidden="true" />
+          </button>
 
-          <button className="quiet-button" onClick={p.isNearbyActive ? p.onClearNearby : nearby} disabled={isLocating} aria-pressed={!!p.isNearbyActive}>{isLocating ? <Loader2 className="animate-spin" size={17} /> : <Locate size={17} />}{isLocating ? t('search.locating') : p.isNearbyActive ? (ar ? 'إلغاء القريب مني (10 كم)' : 'Clear nearby (10 km)') : (ar ? 'القريب مني' : 'Near me')}</button>
-          {count > 0 && <button className="quiet-button search-reset" onClick={clear}><RotateCcw size={15} />{t('search.clear')}<span className="filter-count">{count}</span></button>}
+          <button
+            type="button"
+            className={'quiet-button' + (p.isNearbyActive ? ' is-active-pill' : '')}
+            onClick={p.isNearbyActive ? p.onClearNearby : nearby}
+            disabled={isLocating}
+            aria-pressed={!!p.isNearbyActive}
+          >
+            {isLocating ? <Loader2 className="animate-spin" size={16} /> : <Locate size={16} />}
+            <span>
+              {isLocating
+                ? t('search.locating')
+                : p.isNearbyActive
+                  ? (ar ? 'إلغاء القريب مني (10 كم)' : 'Clear nearby (10 km)')
+                  : (ar ? 'القريب مني' : 'Near me')}
+            </span>
+          </button>
+
+          <div className="search-tools-export" role="group" aria-label={ar ? 'تصدير نتائج البحث' : 'Export search results'}>
+            <button type="button" className="quiet-button" onClick={p.onPrint} title={t('search.pdf_tooltip')}>
+              <FileDown size={16} aria-hidden="true" />
+              <span>PDF</span>
+            </button>
+            {p.onExcel && (
+              <button type="button" className="quiet-button" onClick={p.onExcel} title={t('search.excel_tooltip')}>
+                <FileSpreadsheet size={16} aria-hidden="true" />
+                <span>Excel</span>
+              </button>
+            )}
+          </div>
+
+          {count > 0 && (
+            <button type="button" className="quiet-button search-reset" onClick={clear}>
+              <RotateCcw size={15} aria-hidden="true" />
+              <span>{ar ? 'مسح الكل' : t('search.clear')}</span>
+              <span className="filter-count">{count}</span>
+            </button>
+          )}
         </div>
 
+        {showAdvanced && (
+          <div className="search-advanced" id="advanced-filters">
+            <div className="search-field">
+              <span id="municipality-filter-label">{t('search.municipality')}</span>
+              <MultiSelect labelId="municipality-filter-label" values={p.selectedMunicipalities} onValuesChange={p.setSelectedMunicipalities} options={p.municipalities} allLabel={t('search.all_municipalities')} />
+            </div>
+            <div className="search-field">
+              <span id="area-filter-label">{t('search.area')}</span>
+              <MultiSelect labelId="area-filter-label" values={p.selectedAreas} onValuesChange={p.setSelectedAreas} options={p.areas} allLabel={t('search.all_areas')} />
+            </div>
+            <div className="search-field">
+              <span id="level-filter-label">{t('search.level')}</span>
+              <MultiSelect labelId="level-filter-label" values={p.selectedLevels} onValuesChange={p.setSelectedLevels} options={p.levels} allLabel={t('search.all_levels')} />
+            </div>
+          </div>
+        )}
       </div>
-      <div className="catalog-view-tools"><span aria-live="polite">{t('search.results_count', { count: p.totalCount })}</span><div className="view-switch" role="group" aria-label={ar ? 'طريقة عرض اللوحات' : 'Billboard layout'}><button aria-pressed={p.viewMode === 'grid'} aria-label={ar ? 'عرض شبكي' : 'Grid view'} onClick={() => p.setViewMode('grid')}><Grid size={17} /></button><button aria-pressed={p.viewMode === 'list'} aria-label={ar ? 'عرض قائمة' : 'List view'} onClick={() => p.setViewMode('list')}><List size={18} /></button></div></div>
     </section>
   )
 }

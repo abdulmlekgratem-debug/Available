@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as ReactDOM from "react-dom"
 import { ChevronDown, Search, X, Check } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { Badge } from "./badge"
 
@@ -24,6 +25,9 @@ export function MultiSelect({
   searchable = true,
   allLabel = "الكل"
 }: MultiSelectProps) {
+  const { i18n } = useTranslation()
+  const ar = i18n.language?.startsWith("ar") ?? true
+  const dir = ar ? "rtl" : "ltr"
   const [isOpen, setIsOpen] = React.useState(false)
   const [searchTerm, setSearchTerm] = React.useState("")
   const [rect, setRect] = React.useState<DOMRect | null>(null)
@@ -37,25 +41,47 @@ export function MultiSelect({
   }, [])
 
   React.useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node
-      const isInsideContainer = containerRef.current && containerRef.current.contains(target)
-      const isInsideTrigger = triggerRef.current && triggerRef.current.contains(target)
-      const isInsidePortal = portalRef.current && portalRef.current.contains(target)
-
+      const isInsideContainer = containerRef.current?.contains(target)
+      const isInsideTrigger = triggerRef.current?.contains(target)
+      const isInsidePortal = portalRef.current?.contains(target)
       if (!isInsideContainer && !isInsideTrigger && !isInsidePortal) {
         handleClose()
       }
     }
     document.addEventListener("mousedown", handleClickOutside)
     return () => document.removeEventListener("mousedown", handleClickOutside)
-  }, [handleClose])
+  }, [isOpen, handleClose])
 
   React.useLayoutEffect(() => {
-    if (isOpen && triggerRef.current) {
-      setRect(triggerRef.current.getBoundingClientRect())
+    if (!isOpen || !triggerRef.current) return
+    const updatePosition = () => {
+      const el = triggerRef.current
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      if (r.bottom < 0 || r.top > window.innerHeight) {
+        handleClose()
+        return
+      }
+      setRect(r)
     }
-  }, [isOpen])
+    updatePosition()
+    let raf = 0
+    const onScrollOrResize = (e: Event) => {
+      if (portalRef.current && e.target instanceof Node && portalRef.current.contains(e.target)) return
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(updatePosition)
+    }
+    window.addEventListener("scroll", onScrollOrResize, true)
+    window.addEventListener("resize", onScrollOrResize)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener("scroll", onScrollOrResize, true)
+      window.removeEventListener("resize", onScrollOrResize)
+    }
+  }, [isOpen, handleClose])
 
   const filteredOptions = options.filter(option =>
     option.toLowerCase().includes(searchTerm.toLowerCase())
@@ -76,41 +102,36 @@ export function MultiSelect({
 
   const removeValue = (valueToRemove: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    const newValues = values.filter(v => v !== valueToRemove)
-    onValuesChange(newValues)
+    onValuesChange(values.filter(v => v !== valueToRemove))
   }
 
   const displayText = isAllSelected
     ? allLabel
     : values.length > 2
-      ? `${values.length} محدد`
+      ? (ar ? `${values.length} محدد` : `${values.length} selected`)
       : values.join(", ")
 
   const handleToggle = () => {
-    if (isOpen) {
-      handleClose()
-    } else {
-      setIsOpen(true)
-    }
+    if (isOpen) handleClose()
+    else setIsOpen(true)
   }
 
-  // Determine position
-  const dropdownMaxH = 260
+  const dropdownMaxH = 264
   const spaceBelow = rect ? window.innerHeight - rect.bottom : 999
   const openUpward = rect ? spaceBelow < dropdownMaxH + 8 && rect.top > dropdownMaxH : false
 
   const dropdownStyle: React.CSSProperties = rect ? {
     position: 'fixed',
-    left: rect.left,
-    width: rect.width,
+    left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
+    width: Math.min(rect.width, window.innerWidth - 16),
     zIndex: 999999,
     ...(openUpward
-      ? { bottom: window.innerHeight - rect.top + 8 }
-      : { top: rect.bottom + 8 }),
+      ? { bottom: window.innerHeight - rect.top + 6 }
+      : { top: rect.bottom + 6 }),
   } : {}
 
   return (
-    <div ref={containerRef} className="relative group">
+    <div ref={containerRef} className="relative group" dir={dir}>
       <button
         ref={triggerRef}
         type="button"
@@ -118,42 +139,39 @@ export function MultiSelect({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         className={cn(
-          "relative flex min-h-12 w-full items-center justify-between rounded-xl border-2 bg-input px-4 py-2 text-base",
-          "focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-background",
-          "shadow-md hover:shadow-xl transition-all duration-300 ease-out",
-          "rtl:pr-4 rtl:pl-2 ltr:pl-4 ltr:pr-2 text-right",
+          "relative flex min-h-[50px] w-full items-center justify-between gap-2 rounded-xl border border-border bg-input px-3.5 py-2 text-sm font-medium text-start",
+          "transition-colors duration-150 hover:border-primary/60",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
           "disabled:cursor-not-allowed disabled:opacity-50",
-          "hover:border-primary/60",
-          isOpen && "ring-2 ring-primary border-primary",
+          isOpen && "border-primary ring-1 ring-primary",
           className
         )}
         onClick={handleToggle}
       >
-        <div className="flex flex-wrap gap-1.5 flex-1 text-right relative z-10" style={{ direction: 'rtl' }}>
+        <div className="flex flex-wrap gap-1.5 flex-1 min-w-0 text-start">
           {isAllSelected ? (
-            <span className="text-foreground transition-colors duration-200">{allLabel}</span>
+            <span className="text-foreground/90 truncate">{allLabel}</span>
           ) : values.length <= 2 ? (
-            values.map((value, index) => (
+            values.map((value) => (
               <Badge
                 key={value}
                 variant="secondary"
-                className="bg-primary/20 text-primary text-xs px-2.5 py-1 rounded-lg flex items-center gap-1.5 animate-scale-in hover:bg-primary/30 transition-all duration-200"
-                style={{ animationDelay: `${index * 50}ms` }}
+                className="bg-primary/15 text-foreground border border-primary/30 text-xs px-2 py-0.5 rounded-lg inline-flex items-center gap-1 hover:bg-primary/25 transition-colors"
               >
-                {value}
+                <span className="truncate max-w-[140px]">{value}</span>
                 <X
-                  className="w-3.5 h-3.5 cursor-pointer hover:text-destructive hover:scale-125 transition-all duration-200"
+                  className="w-3.5 h-3.5 cursor-pointer opacity-70 hover:opacity-100 hover:text-destructive transition-opacity"
                   onClick={(e) => removeValue(value, e)}
                 />
               </Badge>
             ))
           ) : (
-            <span className="text-foreground">{displayText}</span>
+            <span className="text-foreground font-bold">{displayText}</span>
           )}
         </div>
         <ChevronDown className={cn(
-          "h-5 w-5 text-primary opacity-70 transition-all duration-300 flex-shrink-0 relative z-10",
-          isOpen ? "rotate-180 opacity-100" : "group-hover:opacity-100 group-hover:translate-y-0.5"
+          "h-4 w-4 text-muted-foreground transition-transform duration-200 flex-shrink-0",
+          isOpen && "rotate-180 text-primary"
         )} />
       </button>
 
@@ -164,18 +182,21 @@ export function MultiSelect({
           onKeyDown={e => { if (e.key === 'Escape') { handleClose(); triggerRef.current?.focus() } }}
           ref={portalRef}
           style={dropdownStyle}
-          className="bg-card text-card-foreground border-2 border-border/80 rounded-2xl shadow-2xl overflow-y-auto max-h-[280px] z-[999999] p-1.5 animate-in fade-in zoom-in-95 duration-150 backdrop-blur-xl"
-          dir="rtl"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-2xl overflow-y-auto max-h-[280px] z-[999999] p-1.5 backdrop-blur-xl"
+          dir={dir}
         >
           {searchable && (
-            <div className="sticky top-0 bg-card z-10 p-1.5 pb-2 border-b border-border/40 mb-1">
+            <div className="sticky top-0 bg-card z-10 p-1.5 pb-2 border-b border-border/60 mb-1">
               <div className="relative flex items-center">
-                <Search className="absolute right-3 w-4 h-4 text-muted-foreground pointer-events-none" />
+                <Search className={cn("absolute w-4 h-4 text-muted-foreground pointer-events-none", ar ? "right-3" : "left-3")} />
                 <input
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="اكتب للبحث..."
-                  className="w-full h-10 pr-9 pl-3 rounded-xl bg-secondary/70 border border-border/60 text-foreground text-sm font-semibold placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
+                  placeholder={ar ? "اكتب للبحث…" : "Type to search…"}
+                  className={cn(
+                    "w-full h-10 rounded-xl bg-secondary/70 border border-border text-foreground text-sm font-medium placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors",
+                    ar ? "pr-9 pl-3" : "pl-9 pr-3"
+                  )}
                   onClick={(e) => e.stopPropagation()}
                   autoFocus
                 />
@@ -183,31 +204,24 @@ export function MultiSelect({
             </div>
           )}
 
-          <div className="space-y-1">
-            {/* All option */}
-            <DropdownItem
-              isSelected={isAllSelected}
-              onClick={() => toggleOption("all")}
-            >
+          <div className="space-y-0.5">
+            <DropdownItem isSelected={isAllSelected} onClick={() => toggleOption("all")}>
               {allLabel}
             </DropdownItem>
 
             {filteredOptions.length > 0 ? (
-              filteredOptions.map((option) => {
-                const isSelected = values.includes(option)
-                return (
-                  <DropdownItem
-                    key={option}
-                    isSelected={isSelected}
-                    onClick={() => toggleOption(option)}
-                  >
-                    {option}
-                  </DropdownItem>
-                )
-              })
+              filteredOptions.map((option) => (
+                <DropdownItem
+                  key={option}
+                  isSelected={values.includes(option)}
+                  onClick={() => toggleOption(option)}
+                >
+                  {option}
+                </DropdownItem>
+              ))
             ) : (
               <div className="py-4 text-center text-xs font-semibold text-muted-foreground">
-                لا توجد نتائج مطابقة
+                {ar ? "لا توجد نتائج مطابقة" : "No matching results"}
               </div>
             )}
           </div>
@@ -218,7 +232,6 @@ export function MultiSelect({
   )
 }
 
-// Internal item component with dynamic theme classes
 function DropdownItem({
   isSelected,
   onClick,
@@ -233,23 +246,21 @@ function DropdownItem({
       type="button"
       aria-pressed={isSelected}
       className={cn(
-        "relative flex w-full min-h-11 items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer text-sm font-bold transition-all select-none",
-        isSelected 
-          ? "bg-primary/15 text-primary" 
+        "relative flex w-full min-h-11 items-center justify-between gap-2 px-3 py-2 rounded-xl cursor-pointer text-sm font-semibold transition-colors select-none text-start",
+        isSelected
+          ? "bg-primary/15 text-foreground"
           : "text-foreground/90 hover:bg-secondary/80 hover:text-foreground"
       )}
       onClick={onClick}
     >
-      <span className="truncate pr-1">{children}</span>
+      <span className="truncate">{children}</span>
       <div className={cn(
-        "w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-all",
-        isSelected 
-          ? "bg-primary border-primary text-primary-foreground shadow-sm" 
-          : "border-border/80 bg-background/60"
+        "w-5 h-5 rounded-md border flex items-center justify-center flex-shrink-0 transition-colors",
+        isSelected
+          ? "bg-primary border-primary text-primary-foreground"
+          : "border-border bg-background/60"
       )}>
-        {isSelected && (
-          <Check className="w-3.5 h-3.5 stroke-[3]" />
-        )}
+        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
       </div>
     </button>
   )

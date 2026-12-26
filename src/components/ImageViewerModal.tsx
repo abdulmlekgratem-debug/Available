@@ -35,7 +35,7 @@ export default function ImageViewerModal({ imageUrl, onClose, info, isSelected, 
   const dialog = useRef<HTMLDivElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
-  const gesture = useRef<{ dist: number; moved: boolean; startX: number; startY: number; lastTap: number }>({ dist: 0, moved: false, startX: 0, startY: 0, lastTap: 0 })
+  const gesture = useRef<{ dist: number; moved: boolean; startX: number; startY: number; lastTap: number; onImage: boolean }>({ dist: 0, moved: false, startX: 0, startY: 0, lastTap: 0, onImage: false })
 
   // Keep the picture inside the stage: no empty gaps while zoomed.
   const clamp = useCallback((s: number, x: number, y: number) => {
@@ -124,9 +124,10 @@ export default function ImageViewerModal({ imageUrl, onClose, info, isSelected, 
 
   const onPointerDown = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button')) return
+    const g = gesture.current
+    g.onImage = (e.target as HTMLElement) === img.current
     stage.current?.setPointerCapture(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    const g = gesture.current
     g.moved = false; g.startX = e.clientX; g.startY = e.clientY
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()]
@@ -159,7 +160,7 @@ export default function ImageViewerModal({ imageUrl, onClose, info, isSelected, 
     setAnimate(true)
     const g = gesture.current
     if (g.moved) return
-    const onImage = (e.target as HTMLElement) === img.current
+    const onImage = g.onImage || (e.target as HTMLElement) === img.current
     const now = Date.now()
     const double = now - g.lastTap < 300
     g.lastTap = now
